@@ -1,0 +1,21 @@
+<form method="post" action="{{ url_for('fix_one', sid=sid, issue_id=i.id) }}">
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  {% set f = i.fix %}
+  {% if f.choices %}
+    <fieldset class="radios" style="border:0;padding:0;margin:0 0 12px">
+      <legend><strong>{{ f.input_label or 'Choose' }}</strong></legend>
+      {% for v, l in f.choices %}
+      <label><input type="radio" name="value" value="{{ v }}" {% if v == f.suggestion %}checked{% endif %}> {{ l }}</label>
+      {% endfor %}
+    </fieldset>
+  {% elif f.mode in (checks.INPUT, checks.SUGGESTED) and f.input_label %}
+    <label for="v-{{ i.id }}">{{ f.input_label }}</label>
+    {% if f.action == 'set_alt' %}<p class="hint" id="hint-{{ i.id }}">Describe what the image shows and why it is there, in a sentence or two. Do not start with "image of". For charts, give the main message; the data is added as a table.</p>{% endif %}
+    {% if f.multiline %}
+      <textarea id="v-{{ i.id }}" name="value" {% if f.action == 'set_alt' %}aria-describedby="hint-{{ i.id }}" required{% endif %}>{{ f.suggestion }}</textarea>
+    {% else %}
+      <input type="text" id="v-{{ i.id }}" name="value" value="{{ f.suggestion }}" {% if f.mode == checks.INPUT %}required{% endif %}>
+    {% endif %}
+  {% endif %}
+  <div><button class="btn" type="submit">{{ f.label }}</button></div>
+</form>

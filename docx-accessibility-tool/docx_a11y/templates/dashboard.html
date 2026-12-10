@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Report: {{ item.name }} – Document accessibility checker{% endblock %}
+{% block content %}
+<span class="muted">{{ item.name }}</span>
+<h1>Accessibility report</h1>
+<nav class="steps" aria-label="Sections"><ol>
+  <li><a href="#fix">Fix issues</a></li><li><a href="#issues">All issues</a></li><li><a href="#export">Download</a></li><li><a href="{{ url_for('preview', sid=sid) }}">Preview as web page</a></li>
+</ol></nav>
+<div class="cards">
+  <div class="card score"><strong>{{ score }}</strong>Score out of 100</div>
+  <div class="card error"><strong>{{ s.error }}</strong>Errors</div>
+  <div class="card warning"><strong>{{ s.warning }}</strong>Warnings</div>
+  <div class="card advice"><strong>{{ s.advice }}</strong>Advice</div>
+</div>
+<p class="small muted">Contains {{ inv.words }} words, {{ inv.headings }} headings, {{ inv.tables }} tables, {{ inv.images }} images, {{ inv.charts }} charts, {{ inv.links }} links and {{ inv.footnotes }} notes. All of it is carried into the exports.</p>
+
+<h2 id="fix">Fix issues</h2>
+{% if s.export_blockers %}
+<div class="flash error" role="note">{{ s.export_blockers }} image(s) or chart(s) need alt text before you can export. <a href="{{ url_for('alt_text', sid=sid) }}">Add alt text to all images</a>.</div>
+{% endif %}
+<div class="panel">
+  <h3>Fix everything at once</h3>
+  <form method="post" action="{{ url_for('fix_all', sid=sid) }}">
+    <p>Applies {{ s.auto }} automatic fix{{ '' if s.auto == 1 else 'es' }} (such as header rows, language, heading order and contrast).</p>
+    <label class="checkbox"><input type="checkbox" name="accept_suggestions" value="yes" checked> Also accept suggested fixes (convert bold lines to headings, typed bullets to lists, chart summaries and captions as alt text, title from the first heading)</label>
+    <button class="btn" type="submit">Fix all automatically</button>
+  </form>
+  <h3>Or go one by one</h3>
+  <p>Step through each issue, see a preview and choose what to do.</p>
+  <a class="btn secondary" href="{{ url_for('wizard', sid=sid) }}">Start the step-by-step wizard ({{ fixable|length }})</a>
+  <a class="btn secondary" href="{{ url_for('alt_text', sid=sid) }}">Write alt text for all images ({{ model.images|length }})</a>
+  {% if item.history %}
+  <form method="post" action="{{ url_for('undo', sid=sid) }}" style="display:inline"><button class="btn secondary" type="submit">Undo last change</button></form>
+  {% endif %}
+</div>
+
+<h2 id="issues">All issues ({{ issues|length }})</h2>
+{% if not issues %}<p>No issues found. 🎉</p>{% endif %}
+{% for i in issues %}
+<section class="issue {{ i.severity }}" aria-labelledby="h-{{ i.id }}">
+  <span class="tag {{ i.severity }}">{{ SEV_LABEL[i.severity] }}</span>
+  {% if i.fix %}<span class="tag mode">{{ MODE_LABEL[i.fix.mode] }}</span>{% endif %}
+  <h3 id="h-{{ i.id }}">{{ i.title }}</h3>
+  <p>{{ i.message }}</p>
+  <p class="small"><strong>Where:</strong> {{ i.location }}{% if i.snippet %} · <span class="snip">{{ i.snippet }}</span>{% endif %}<br><strong>Standard:</strong> {{ i.wcag }}</p>
+  {% if i.fix and i.fix.mode != checks.MANUAL %}
+    {% include "_fix_form.html" %}
+  {% elif i.fix %}<p class="small"><strong>To fix:</strong> {{ i.fix.label }} (in Word).</p>{% endif %}
+</section>
+{% endfor %}
+
+<h2 id="export">Download</h2>
+<ul class="downloads">
+  <li><a href="{{ url_for('download', sid=sid, kind='docx') }}">Fixed Word document (.docx)</a></li>
+  <li><a href="{{ url_for('download', sid=sid, kind='pdf') }}">Accessible PDF (tagged, PDF/UA)</a> · <a href="{{ url_for('pdf_check', sid=sid) }}">Check the PDF</a></li>
+  <li><a href="{{ url_for('download', sid=sid, kind='govuk') }}">GOV.UK Markdown (Govspeak) with images (.zip)</a></li>
+  <li><a href="{{ url_for('download', sid=sid, kind='scotgov') }}">gov.scot Markdown with images (.zip)</a></li>
+  <li>Accessibility report: <a href="{{ url_for('download', sid=sid, kind='report-html') }}">HTML</a>, <a href="{{ url_for('download', sid=sid, kind='report-json') }}">JSON</a>, <a href="{{ url_for('download', sid=sid, kind='report-md') }}">Markdown</a></li>
+  <li><a class="btn" href="{{ url_for('download', sid=sid, kind='all') }}">Download everything (.zip)</a></li>
+</ul>
+{% if item.log %}
+<h2>Changes made ({{ item.log|length }})</h2>
+<details><summary>Show changes</summary><ul>{% for l in item.log %}<li>{{ l }}</li>{% endfor %}</ul></details>
+{% endif %}
+<p><a href="{{ url_for('index') }}">Check another document</a></p>
+{% endblock %}

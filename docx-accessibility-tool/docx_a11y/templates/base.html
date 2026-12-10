@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Document accessibility checker{% endblock %}</title>
+<style>
+:root{--text:#0b0c0c;--muted:#505a5f;--border:#b1b4b6;--bg:#f3f2f1;--link:#1d70b8;--err:#d4351c;--warn:#a64d00;--adv:#1d70b8;--ok:#00703c;--focus:#ffdd00;--brand:#28435a}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;font-size:19px;line-height:1.45;color:var(--text);background:#fff}
+.skip{position:absolute;left:-9999px;top:0;background:var(--focus);color:var(--text);padding:8px 12px;font-weight:700}
+.skip:focus{left:8px;top:8px;z-index:10}
+header.site{background:var(--brand);color:#fff;border-bottom:8px solid #5694ca}
+header.site .wrap{display:flex;justify-content:space-between;align-items:center;padding-top:14px;padding-bottom:14px}
+header.site a{color:#fff;font-weight:700;text-decoration:none;font-size:22px}
+header.site a:focus{color:var(--text)}
+.wrap{max-width:1020px;margin:0 auto;padding:0 20px}
+main{padding:28px 0 60px}
+h1{font-size:40px;line-height:1.1;margin:0 0 20px}h2{font-size:28px;margin:36px 0 14px}h3{font-size:22px;margin:0 0 8px}
+p{margin:0 0 16px}
+a{color:var(--link)}a:visited{color:#4c2c92}
+a:focus,button:focus,input:focus,textarea:focus,select:focus,summary:focus{outline:3px solid var(--focus);outline-offset:0;box-shadow:inset 0 0 0 2px var(--text)}
+a:focus{background:var(--focus);color:var(--text);box-shadow:0 -2px var(--focus),0 4px var(--text);text-decoration:none;outline:none}
+.lede{font-size:22px}.muted{color:var(--muted)}.small{font-size:16px}
+.btn{display:inline-block;font:inherit;font-weight:700;background:var(--ok);color:#fff;border:0;box-shadow:0 2px 0 #002d18;padding:8px 14px;cursor:pointer;text-decoration:none;margin:0 8px 10px 0}
+.btn:visited{color:#fff}.btn:hover{background:#005a30}
+.btn.secondary{background:var(--bg);color:var(--text);box-shadow:0 2px 0 #929191}.btn.secondary:hover{background:#dbdad9}
+.btn.warning{background:var(--err);box-shadow:0 2px 0 #55150b}
+.btn:focus{background:var(--focus)!important;color:var(--text)!important;box-shadow:0 2px 0 var(--text)!important;outline:3px solid var(--focus)}
+.flash{border:5px solid var(--ok);padding:14px 18px;margin:0 0 20px}.flash.error{border-color:var(--err)}.flash.info{border-color:var(--link)}
+.flash.error::before{content:"There is a problem: ";font-weight:700}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 24px}
+.card{border:1px solid var(--border);border-top:6px solid var(--muted);padding:12px 14px}
+.card strong{display:block;font-size:38px;line-height:1.1}
+.card.error{border-top-color:var(--err)}.card.warning{border-top-color:#f47738}.card.advice{border-top-color:var(--adv)}.card.score{border-top-color:var(--ok)}
+.issue{border:1px solid var(--border);border-left:6px solid var(--muted);padding:14px 18px;margin:0 0 14px}
+.issue.error{border-left-color:var(--err)}.issue.warning{border-left-color:#f47738}.issue.advice{border-left-color:var(--adv)}
+.tag{display:inline-block;font-weight:700;font-size:15px;padding:2px 8px;letter-spacing:.5px;text-transform:uppercase;color:#fff;background:var(--muted);margin-bottom:6px}
+.tag.error{background:var(--err)}.tag.warning{background:var(--warn)}.tag.advice{background:var(--adv)}.tag.mode{background:var(--bg);color:var(--text)}
+.snip{font-family:Consolas,monospace;font-size:16px;background:var(--bg);padding:2px 6px}
+label{display:block;font-weight:700;margin:0 0 6px}
+.hint{color:var(--muted);font-size:17px;margin:0 0 8px}
+input[type=text],textarea,select{font:inherit;width:100%;max-width:640px;border:2px solid var(--text);padding:6px 8px}
+textarea{min-height:110px}
+input[type=file]{font:inherit;margin:6px 0 16px}
+.radios label{font-weight:400;display:flex;gap:10px;align-items:center;margin:6px 0}
+.radios input{width:24px;height:24px}
+.checkbox{display:flex;gap:10px;align-items:flex-start;font-weight:400}.checkbox input{width:24px;height:24px;margin-top:2px}
+details{margin:10px 0}summary{cursor:pointer;color:var(--link);text-decoration:underline}
+table{border-collapse:collapse;width:100%;margin:0 0 20px}th,td{border-bottom:1px solid var(--border);padding:8px 10px 8px 0;text-align:left;vertical-align:top}
+.thumb{max-width:260px;max-height:200px;border:1px solid var(--border);display:block;margin:0 0 10px;background:#fff}
+.imgrow{display:grid;grid-template-columns:280px 1fr;gap:20px;border-bottom:1px solid var(--border);padding:16px 0}
+@media (max-width:700px){.imgrow{grid-template-columns:1fr}}
+.progress{height:14px;background:var(--bg);border:1px solid var(--border);margin:0 0 20px}.progress span{display:block;height:100%;background:var(--ok)}
+.downloads li{margin:0 0 10px}
+.panel{background:var(--bg);padding:18px 20px;margin:0 0 20px}
+nav.steps ol{display:flex;gap:18px;list-style:none;padding:0;margin:0 0 24px;flex-wrap:wrap}nav.steps a{font-weight:700}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<header class="site"><div class="wrap"><a href="{{ url_for('index') }}">Document accessibility checker</a><span class="small">Word &rarr; accessible PDF &amp; Markdown</span></div></header>
+<div class="wrap">
+<main id="main" tabindex="-1">
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% for cat, msg in messages %}<div class="flash {{ cat }}" role="{{ 'alert' if cat == 'error' else 'status' }}">{{ msg }}</div>{% endfor %}
+{% endwith %}
+{% block content %}{% endblock %}
+</main>
+</div>
+</body>
+</html>

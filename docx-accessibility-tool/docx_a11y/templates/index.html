@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Check and fix a Word document for accessibility</h1>
+<p class="lede">Upload a Word document to get an accessibility report, fix the problems one at a time or all at once, then download an accessible PDF and Markdown for GOV.UK and gov.scot.</p>
+<form method="post" action="{{ url_for('upload') }}" enctype="multipart/form-data" class="panel">
+  <label for="document">Upload a Word document</label>
+  <p class="hint" id="document-hint">.docx files only, up to 100MB. Your file stays on this computer's server and is held in memory only.</p>
+  <input type="file" id="document" name="document" accept=".docx,.docm,.dotx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-describedby="document-hint" required>
+  <div><button class="btn" type="submit">Upload and check</button></div>
+</form>
+<h2>What it checks</h2>
+<ul>
+  <li>Every image and chart has meaningful alt text (exports are blocked until they do)</li>
+  <li>Document title and language</li>
+  <li>Headings: present, in order, and not faked with bold text</li>
+  <li>Lists made with Word's list tools, not typed bullets</li>
+  <li>Tables have header rows, and merged or nested cells are flagged</li>
+  <li>Link text makes sense out of context</li>
+  <li>Colour contrast, small text, justified text, capitals, underlining and italics</li>
+  <li>Text boxes, floating images, SmartArt and plain English advice</li>
+</ul>
+<h2>What you get</h2>
+<ul>
+  <li>The fixed Word document</li>
+  <li>A tagged PDF/UA accessible PDF</li>
+  <li>GOV.UK Markdown (Govspeak) with images and an alt text sheet</li>
+  <li>gov.scot Markdown with images, alt text and chart data tables</li>
+  <li>An accessibility report in HTML, JSON or Markdown</li>
+</ul>
+{% endblock %}

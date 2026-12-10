@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Fix issues one by one – Document accessibility checker{% endblock %}
+{% block content %}
+<span class="muted">{{ item.name }}</span>
+<h1>Fix issues one by one</h1>
+{% set done = total - remaining %}
+<div class="progress" role="img" aria-label="{{ remaining }} of {{ total }} fixable issues left"><span style="width: {{ ((total - remaining) / total * 100) if total else 100 }}%"></span></div>
+{% if issue %}
+<p class="muted">{{ remaining }} left{% if skipped %} · {{ skipped }} skipped{% endif %}</p>
+{% set i = issue %}{% set next = 'wizard' %}
+<section class="issue {{ i.severity }}" aria-labelledby="h-{{ i.id }}">
+  <span class="tag {{ i.severity }}">{{ SEV_LABEL[i.severity] }}</span>
+  <h2 id="h-{{ i.id }}" style="margin-top:4px">{{ i.title }}</h2>
+  <p>{{ i.message }}</p>
+  <p class="small"><strong>Where:</strong> {{ i.location }}{% if i.snippet %} · <span class="snip">{{ i.snippet }}</span>{% endif %}<br><strong>Standard:</strong> {{ i.wcag }}</p>
+  {% if img %}<img class="thumb" src="{{ url_for('image', sid=sid, image_id=img.id) }}" alt="Preview of {{ img.id }} (the image that needs alt text)">{% if img.caption %}<p class="small">Caption: {{ img.caption }}</p>{% endif %}{% endif %}
+  {% include "_fix_form.html" %}
+  <form method="post" action="{{ url_for('skip', sid=sid, issue_id=i.id) }}"><button class="btn secondary" type="submit">Skip for now</button></form>
+</section>
+{% else %}
+<h2>All done</h2>
+<p>There are no more issues that this tool can fix{% if skipped %}, apart from the {{ skipped }} you skipped{% endif %}.</p>
+{% if skipped %}<form method="post" action="{{ url_for('wizard_restart', sid=sid) }}"><button class="btn secondary" type="submit">Go back to skipped issues</button></form>{% endif %}
+{% endif %}
+<p><a class="btn" href="{{ url_for('dashboard', sid=sid) }}#export">Back to the report and downloads</a></p>
+{% if item.history %}<form method="post" action="{{ url_for('undo', sid=sid) }}"><input type="hidden" name="back" value="{{ url_for('wizard', sid=sid) }}"><button class="btn secondary" type="submit">Undo last change</button></form>{% endif %}
+{% endblock %}

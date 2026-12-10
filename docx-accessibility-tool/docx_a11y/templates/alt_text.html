@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Alt text for all images – Document accessibility checker{% endblock %}
+{% block content %}
+<span class="muted">{{ item.name }}</span>
+<h1>Alt text for all images</h1>
+<p>Every image and chart must have alt text. Describe what each one shows and why it is there. Keep it short (about 150 characters) unless it is a chart, where you should give the main message &mdash; the chart's data is published as a table automatically.</p>
+{% if not images %}<p>This document has no images.</p>{% endif %}
+<form method="post" action="{{ url_for('alt_text_save', sid=sid) }}">
+{% for img in images %}
+  {% set iss = issues.get(img.id) %}
+  <div class="imgrow">
+    <div><img class="thumb" src="{{ url_for('image', sid=sid, image_id=img.id) }}" alt="Preview of {{ img.id }}">
+      <p class="small">{{ img.kind|capitalize }} · {{ img.id }}{% if img.caption %}<br>Caption: {{ img.caption }}{% endif %}</p></div>
+    <div>
+      <label for="alt-{{ img.id }}">Alt text for {{ img.id }}</label>
+      {% if iss %}<p class="hint" id="h-{{ img.id }}" style="color:#d4351c"><strong>{{ iss.title }}.</strong>{% if iss.fix.suggestion %} A suggestion has been filled in &mdash; check it.{% endif %}</p>{% endif %}
+      <textarea id="alt-{{ img.id }}" name="alt-{{ img.id }}" {% if iss %}aria-describedby="h-{{ img.id }}"{% endif %}>{{ img.alt if img.alt and not iss else (iss.fix.suggestion if iss else img.alt) }}</textarea>
+    </div>
+  </div>
+{% endfor %}
+{% if images %}<p><button class="btn" type="submit">Save all alt text</button></p>{% endif %}
+</form>
+<p><a href="{{ url_for('dashboard', sid=sid) }}">Back to the report</a></p>
+{% endblock %}

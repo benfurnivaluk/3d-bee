@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}PDF check – Document accessibility checker{% endblock %}
+{% block content %}
+<span class="muted">{{ item.name }}</span>
+<h1>PDF accessibility check</h1>
+<table><thead><tr><th scope="col">Result</th><th scope="col">Check</th></tr></thead><tbody>
+{% for ok, msg in results %}<tr><td><strong style="color:{{ '#00703c' if ok else '#d4351c' }}">{{ 'Pass' if ok else 'Fail' }}</strong></td><td>{{ msg }}</td></tr>{% endfor %}
+</tbody></table>
+<p class="small">These are structural checks. Before publishing, also test with a screen reader and a full PDF/UA checker such as PAC or veraPDF.</p>
+<p><a class="btn" href="{{ url_for('download', sid=sid, kind='pdf') }}">Download the PDF</a> <a href="{{ url_for('dashboard', sid=sid) }}">Back to the report</a></p>
+{% endblock %}
