@@ -114,7 +114,7 @@ td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 <body>
 <header class="band top"><div class="wrap">
   <h1>PDF data check</h1>
-  <p class="lede">Check a batch of PDFs against a spreadsheet. Each row names its PDF in a file name column; the data points you tick are looked for in that PDF's text, as text, numbers or dates. Everything runs in your browser and no file leaves it.</p>
+  <p class="lede">Check a batch of PDFs, hundreds at a time, against a spreadsheet. Each row names its PDF in a file name column; the data points you tick are looked for in that PDF's text, as text, numbers or dates. Everything runs in your browser and no file leaves it.</p>
 
   <div class="panels">
     <section class="panel" aria-labelledby="h-sheet">
@@ -140,6 +140,7 @@ td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
       <div class="row">
         <button class="btn ghost sm" id="btnFolder" type="button">Choose a folder</button>
         <button class="btn ghost sm" id="btnClearPdf" type="button">Clear PDFs</button>
+        <button class="btn ghost sm" id="btnStop" type="button" hidden>Stop</button>
         <input type="file" id="inFolder" webkitdirectory multiple hidden>
       </div>
       <div class="bar" id="bar" hidden><i></i></div>
@@ -181,7 +182,7 @@ td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
     <div class="mxscroll"><div class="mx" id="mx"></div></div>
     <div class="legend">
       <span><i class="k match"></i>Found</span><span><i class="k partial"></i>Partly found</span><span><i class="k miss"></i>Not found</span><span><i class="k blank"></i>Blank in sheet</span><span><i class="k nofile"></i>No PDF / no text</span>
-      <span>Click a file or a box for its detail.</span>
+      <label style="display:inline-flex;align-items:center;gap:6px;color:var(--ink);font-weight:600;cursor:pointer"><input type="checkbox" id="cbProb" checked style="width:18px;height:18px;accent-color:var(--ink)">Problems first</label><span>Click a file or a box for its detail.</span>
     </div>
   </div>
 
@@ -219,7 +220,7 @@ const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){retu
 let toastT;const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2600)};
 
 /* ---------- text preparation ---------- */
-function norm(str){let s='',map=[];for(let i=0;i<str.length;i++){const d=str[i].normalize('NFKD').replace(/[̀-ͯ]/g,'').toLowerCase();for(const ch of d){if(ch==='&'){if(s&&s[s.length-1]!==' '){s+=' ';map.push(i)}s+='and ';map.push(i,i,i,i)}else if(/[\p{L}\p{N}]/u.test(ch)){s+=ch;map.push(i)}else if(s&&s[s.length-1]!==' '){s+=' ';map.push(i)}}}
+function norm(str){let s='',map=[];for(let i=0;i<str.length;i++){const c=str.charCodeAt(i);if(c<128&&c!==38){if((c>47&&c<58)||(c>96&&c<123)){s+=str[i];map.push(i)}else if(c>64&&c<91){s+=String.fromCharCode(c+32);map.push(i)}else if(s&&s[s.length-1]!==' '){s+=' ';map.push(i)}continue}const d=str[i].normalize('NFKD').replace(/[̀-ͯ]/g,'').toLowerCase();for(const ch of d){if(ch==='&'){if(s&&s[s.length-1]!==' '){s+=' ';map.push(i)}s+='and ';map.push(i,i,i,i)}else if(/[\p{L}\p{N}]/u.test(ch)){s+=ch;map.push(i)}else if(s&&s[s.length-1]!==' '){s+=' ';map.push(i)}}}
   if(s.endsWith(' ')){s=s.slice(0,-1);map.pop()}return{s,map}}
 function squash(n){let s='',map=[],a=[],z=[];const t=n.s;for(let i=0;i<t.length;i++)if(t[i]!==' '){s+=t[i];map.push(n.map[i]);a.push(i===0||t[i-1]===' ');z.push(i===t.length-1||t[i+1]===' ')}return{s,map,a,z}}
 function prepPage(raw){const flat=raw.replace(/\s+/g,' ').trim();const n=norm(flat);return{flat,n,q:squash(n),cache:{}}}
@@ -328,7 +329,8 @@ function renderMatrix(){const r=S.res,mx=$('mx');if(!r||!S.docs.size||!r.pts.len
   mx.style.gridTemplateColumns=`minmax(120px,260px) repeat(${r.pts.length},26px) max-content`;
   const glyph={match:'✓',partial:'!',miss:'×',blank:'',nofile:'',notext:'',error:''};
   let html='<div></div>'+r.pts.map(p=>`<div class="h" title="${h(p.name)}">${h(p.name)}</div>`).join('')+'<div></div>';
-  r.files.forEach((f,fi)=>{html+=`<button class="fn" type="button" data-f="${fi}" title="${h(f.name)} (row ${f.row})">${h(f.name)}</button>`+f.checks.map((c,ci)=>`<button class="c ${c.st}" type="button" data-f="${fi}" title="${h(f.name)} · ${h(c.pt.name)}: ${LBL[c.st]}" aria-label="${h(f.name)}, ${h(c.pt.name)}: ${LBL[c.st]}">${glyph[c.st]}</button>`).join('')+`<div class="st"><span class="pill p-${{pass:'match',review:'partial',fail:'miss'}[f.status]||f.status}">${FST[f.status]}</span></div>`});
+  const RK={error:0,notext:0,nofile:1,fail:2,review:3,pass:4};const ord=r.files.map((f,i)=>i);if($('cbProb').checked)ord.sort((x,y)=>RK[r.files[x].status]-RK[r.files[y].status]||x-y);
+  ord.forEach(fi=>{const f=r.files[fi];html+=`<button class="fn" type="button" data-f="${fi}" title="${h(f.name)} (row ${f.row})">${h(f.name)}</button>`+f.checks.map((c,ci)=>`<button class="c ${c.st}" type="button" data-f="${fi}" title="${h(f.name)} · ${h(c.pt.name)}: ${LBL[c.st]}" aria-label="${h(f.name)}, ${h(c.pt.name)}: ${LBL[c.st]}">${glyph[c.st]}</button>`).join('')+`<div class="st"><span class="pill p-${{pass:'match',review:'partial',fail:'miss'}[f.status]||f.status}">${FST[f.status]}</span></div>`});
   mx.innerHTML=html}
 function detRows(){const r=S.res;if(!r)return[];const rows=[];for(const f of r.files){if(S.file!=null&&f!==r.files[S.file])continue;
   if(['nofile','notext','error'].includes(f.status)){rows.push({f,c:{st:f.status,pt:{name:'(whole file)'},ex:{shown:''},note:f.status==='nofile'?'No PDF with this file name was added.':f.status==='notext'?'The PDF has no text layer; it is probably a scan. Run OCR and add it again.':f.doc.error}});continue}
@@ -370,20 +372,38 @@ async function loadSheet(file){if(!file)return;if(typeof XLSX==='undefined'){toa
   catch(e){toast('Could not read that spreadsheet: '+(e.message||e))}}
 
 /* ---------- PDF loading ---------- */
-async function pdfText(file){const buf=await file.arrayBuffer();const doc=await pdfjsLib.getDocument({data:buf,isEvalSupported:false,useSystemFonts:true}).promise;const pages=[];
-  try{for(let n=1;n<=doc.numPages;n++){const pg=await doc.getPage(n);const tc=await pg.getTextContent();let s='',px=null,py=null;
-    for(const it of tc.items){if(!('str' in it))continue;const x=it.transform[4],y=it.transform[5],fh=Math.abs(it.transform[3])||it.height||10;
-      if(py!==null){if(Math.abs(y-py)>fh*0.5)s+='\n';else if(x-px>fh*0.12)s+=' '}
-      s+=it.str;px=x+(it.width||0);py=y;if(it.hasEOL){s+='\n';py=null}}
-    pages.push(s);pg.cleanup()}}finally{doc.destroy()}return pages}
+const WSRC='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+let pool=null;
+async function getPool(){if(pool)return pool;const n=Math.min(4,Math.max(2,(navigator.hardwareConcurrency||4)-1));pool=[];
+  try{const url=URL.createObjectURL(new Blob([`try{importScripts(${JSON.stringify(WSRC)});postMessage({probe:1})}catch(e){postMessage({probe:0})}`],{type:'text/javascript'}));const ws=[];
+    for(let i=0;i<n;i++)ws.push(new Worker(url));
+    const ok=await Promise.all(ws.map(w=>new Promise(res=>{const t=setTimeout(()=>res(false),20000);w.addEventListener('message',function f(e){if(e.data&&'probe' in e.data){clearTimeout(t);w.removeEventListener('message',f);res(!!e.data.probe)}});w.addEventListener('error',()=>{clearTimeout(t);res(false)},{once:true})})));
+    if(ok.every(Boolean))pool=ws.map(w=>new pdfjsLib.PDFWorker({port:w}));else ws.forEach(w=>w.terminate())}catch(e){pool=[]}
+  return pool}
+async function pdfText(file,worker){const buf=await file.arrayBuffer();const task=pdfjsLib.getDocument({data:buf,isEvalSupported:false,useSystemFonts:true,worker});let tm;
+  const read=(async()=>{const doc=await task.promise;const pages=[];
+    for(let n=1;n<=doc.numPages;n++){const pg=await doc.getPage(n);const tc=await pg.getTextContent();let s='',px=null,py=null;
+      for(const it of tc.items){if(!('str' in it))continue;const x=it.transform[4],y=it.transform[5],fh=Math.abs(it.transform[3])||it.height||10;
+        if(py!==null){if(Math.abs(y-py)>fh*0.5)s+='\n';else if(x-px>fh*0.12)s+=' '}
+        s+=it.str;px=x+(it.width||0);py=y;if(it.hasEOL){s+='\n';py=null}}
+      pages.push(s);pg.cleanup()}return pages})();
+  try{return await Promise.race([read,new Promise((_,rej)=>{tm=setTimeout(()=>rej(new Error('took longer than 2 minutes to read')),120000)})])}finally{clearTimeout(tm);task.destroy()}}
+const Q={list:[],total:0,done:0,t0:0,stop:false,running:false,last:0};
+function fmtT(s){s=Math.round(s);return s<60?s+' s':Math.floor(s/60)+' min '+String(s%60).padStart(2,'0')+' s'}
+function progress(){const el=(performance.now()-Q.t0)/1000,rate=Q.done/Math.max(el,.001),left=(Q.total-Q.done)/Math.max(rate,.001);
+  $('bar').firstElementChild.style.width=(Q.done/Math.max(Q.total,1)*100)+'%';
+  $('stPdf').innerHTML=`Reading <b>${Q.done} of ${Q.total}</b>`+(Q.done>=3?` · about ${fmtT(left)} left`:'');
+  const now=performance.now();if(now-Q.last>1500){Q.last=now;run();renderReport()}}
 async function loadPdfs(list){const files=[...list].filter(f=>/\.pdf$/i.test(f.name));if(!files.length){toast('No PDF files in that selection');return}
   if(typeof pdfjsLib==='undefined'){toast('The PDF reader has not loaded yet');return}
-  endSample();S.busy=true;const bar=$('bar');bar.hidden=false;let done=0;
-  for(const f of files){$('stPdf').innerHTML=`Reading ${done+1} of ${files.length}: <b>${h(f.name)}</b>`;let d;
-    try{d=prepDoc(f.name,await pdfText(f))}catch(e){d={name:f.name,pages:[],tokens:new Set(),error:'Could not open: '+(e&&e.name==='PasswordException'?'the PDF is password protected.':(e.message||e))}}
-    const k=fkey(f.name);S.docs.set(k,d);S.loose.set(loose(k),d);done++;bar.firstElementChild.style.width=(done/files.length*100)+'%';
-    if(done%10===0||done===files.length){run();renderReport()}await new Promise(r=>setTimeout(r,0))}
-  S.busy=false;bar.hidden=true;run();renderAll();toast(`${files.length} PDF${files.length>1?'s':''} read`)}
+  endSample();Q.list.push(...files);Q.total+=files.length;if(Q.running)return;
+  Q.running=true;Q.stop=false;Q.t0=performance.now();Q.last=Q.t0;S.busy=true;$('bar').hidden=false;$('btnStop').hidden=false;$('stPdf').textContent='Starting the PDF reader…';
+  const ws=await getPool();const lanes=ws.length?ws:[undefined];
+  await Promise.all(lanes.map(async w=>{while(Q.list.length&&!Q.stop){const f=Q.list.shift();let d;
+    try{d=prepDoc(f.name,await pdfText(f,w))}catch(e){d={name:f.name,pages:[],tokens:new Set(),error:'Could not open: '+(e&&e.name==='PasswordException'?'the PDF is password protected.':(e&&e.message||e))}}
+    const k=fkey(f.name);S.docs.set(k,d);S.loose.set(loose(k),d);Q.done++;progress();if(!w)await new Promise(r=>setTimeout(r,0))}}));
+  const n=Q.done,stopped=Q.stop,secs=(performance.now()-Q.t0)/1000;Q.list=[];Q.total=0;Q.done=0;Q.running=false;S.busy=false;$('bar').hidden=true;$('btnStop').hidden=true;
+  run();renderAll();toast(`${n} PDF${n>1?'s':''} read in ${fmtT(secs)}`+(stopped?' (stopped)':''))}
 
 /* ---------- export ---------- */
 const today=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
@@ -413,7 +433,8 @@ function wireDrop(zone,input,fn,multi){zone.addEventListener('keydown',e=>{if(e.
   zone.addEventListener('drop',e=>{const fl=e.dataTransfer.files;if(fl.length)fn(multi?fl:fl[0])});input.addEventListener('change',()=>{if(input.files.length)fn(multi?input.files:input.files[0]);input.value=''})}
 wireDrop($('dropSheet'),$('inSheet'),loadSheet,false);wireDrop($('dropPdf'),$('inPdf'),loadPdfs,true);
 $('btnFolder').onclick=()=>$('inFolder').click();$('inFolder').addEventListener('change',e=>{loadPdfs(e.target.files);e.target.value=''});
-$('btnClearPdf').onclick=()=>{endSample();S.docs.clear();S.loose.clear();S.file=null;run();renderAll()};
+$('btnStop').onclick=()=>{Q.stop=true;$('btnStop').hidden=true};
+$('btnClearPdf').onclick=()=>{if(Q.running){toast('Stop the reading first');return}endSample();S.docs.clear();S.loose.clear();S.file=null;run();renderAll()};
 $('selSheet').onchange=e=>{if(S.wb)useSheet(e.target.value)};
 $('inHdr').onchange=()=>{if(S.wb)useSheet(S.sheet.sheetName)};
 $('selFile').onchange=e=>{S.cfg.fileCol=+e.target.value;run();saveCfg();renderAll()};
@@ -422,6 +443,7 @@ $('tbPts').addEventListener('change',e=>{const t=e.target;if(t.dataset.on!=null)
 $('btnAll').onclick=()=>{if(!S.cfg)return;S.cfg.cols.forEach(c=>c.on=true);renderPts();rerun()};
 $('btnNone').onclick=()=>{if(!S.cfg)return;S.cfg.cols.forEach(c=>c.on=false);renderPts();rerun()};
 $('mx').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;S.file=+b.dataset.f;renderDetail();$('detail').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})});
+$('cbProb').addEventListener('change',renderMatrix);
 $('chipBox').addEventListener('click',e=>{if(e.target.id==='chipX'){S.file=null;renderDetail()}});
 $('fIssues').onclick=()=>{S.filter='issues';renderDetail()};$('fAll').onclick=()=>{S.filter='all';renderDetail()};
 $('q').addEventListener('input',e=>{S.q=e.target.value;renderDetail()});
