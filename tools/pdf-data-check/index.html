@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF data check</title>
+<meta name="claude:search" content="A batch review tool that checks a folder of PDFs against the rows of a spreadsheet. Each row names its PDF by file name; chosen columns are searched for in that PDF's text as text, numbers or dates. Results show as a tick-sheet matrix of files by data points, a detail table with page numbers and quoted evidence, and an Excel or CSV report. Also known as document reconciliation or invoice-to-ledger checking.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an auditor's worksheet, quiet and exact
+   IDEA the tick sheet: every file a row, every data point a box that is ticked, flagged or crossed
+   PICTURE the check matrix of files by data points, with a detail table of evidence under it
+   COLOUR white ground, ink #101418, one yellow #ffd84a slab behind the match rate, status green/amber/red
+   TYPE Manrope 800 for titles and figures, Manrope for text
+   LAYOUT inputs as three panels across, data points list, then report; all stacks to one column below 600px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e8ecf0);--mut:light-dark(#56616d,#9aa6b2);--line:light-dark(#dfe3e8,#2b333c);--panel:light-dark(#f4f6f8,#171c22);--yel:#ffd84a;--ok:light-dark(#23865a,#3dbb7c);--part:light-dark(#c98f00,#e8b931);--bad:light-dark(#c8352f,#ef605a);--blank:light-dark(#e3e7ec,#2c333b)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 8px;font-weight:800}
+h2{font-size:clamp(24px,3vw,34px);line-height:1.1;letter-spacing:-.02em;margin:0;font-weight:800;text-wrap:balance}
+h3{font-size:17px;margin:0 0 10px;font-weight:700}
+p{margin:0}
+.lede{color:var(--mut);max-width:68ch}
+.top{border-bottom:1px solid var(--line)}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:22px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.drop{border:1.5px dashed color-mix(in srgb,var(--ink) 30%,transparent);border-radius:10px;padding:18px;text-align:center;cursor:pointer;background:var(--bg);transition:border-color .15s}
+.drop:hover,.drop:focus-visible,.drop.over{border-color:var(--ink);outline:none}
+.drop b{display:block;font-size:16px}
+.drop span{color:var(--mut);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.field{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600}
+.field>select,.field>input{width:100%}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+select,input[type=number],input[type=search]{font:500 16px Manrope,system-ui,sans-serif;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 10px}
+select:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.btn{font:700 15px Manrope,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+.btn:hover{opacity:.88}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.ghost{background:var(--bg);color:var(--ink);border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--ink);opacity:1}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.status{font-size:14px;color:var(--mut)}
+.status b{color:var(--ink)}
+.bar{height:6px;background:var(--blank);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ink);transition:width .2s}
+.warn{color:var(--bad);font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{font-size:13px;color:var(--mut);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.pts td{vertical-align:middle}
+.pts input[type=checkbox]{width:20px;height:20px;accent-color:var(--ink)}
+.ex{color:var(--mut);font-size:14px;max-width:32ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.secthead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px;margin-bottom:12px}
+.report{background:var(--panel);border-top:1px solid var(--line)}
+.sample{font-size:14px;color:var(--mut);margin-top:6px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:10px;margin:20px 0 22px}
+.fig1{background:var(--yel);color:#101418;border-radius:10px;padding:14px 16px}
+.fg{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:14px 16px}
+.num{font-size:clamp(28px,3.6vw,40px);font-weight:800;line-height:1;letter-spacing:-.02em;white-space:nowrap}
+.lab{font-size:13px;margin-top:6px}
+.fg .lab{color:var(--mut)}
+.mxbox{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px}
+.mxscroll{overflow:auto;max-height:520px}
+.mx{display:grid;gap:3px;align-items:end;width:max-content}
+.mx .h{writing-mode:vertical-rl;transform:rotate(180deg);font-size:13px;font-weight:600;max-height:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;justify-self:center;padding-bottom:4px}
+.mx .fn{font:600 14px Manrope,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:none;border:0;text-align:left;color:var(--ink);cursor:pointer;padding:0 10px 0 0;height:26px;max-width:260px}
+.mx .fn:hover{text-decoration:underline}
+.mx .st{font-size:13px;padding-left:10px;white-space:nowrap;height:26px;line-height:26px}
+.c{width:26px;height:26px;border-radius:5px;border:0;padding:0;cursor:pointer;color:#fff;font:800 14px/26px Manrope,system-ui,sans-serif;text-align:center}
+.c.match,.k.match{background:var(--ok)}
+.c.partial,.k.partial{background:var(--part)}
+.c.miss,.k.miss{background:var(--bad)}
+.c.blank,.k.blank{background:var(--blank)}
+.c.nofile,.k.nofile,.c.notext,.c.error{background:repeating-linear-gradient(45deg,var(--blank) 0 4px,transparent 4px 8px);box-shadow:inset 0 0 0 1px var(--line)}
+.c.notext,.c.error{box-shadow:inset 0 0 0 1.5px var(--bad)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mut);margin-top:12px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.k{display:inline-block;width:14px;height:14px;border-radius:3px}
+.pill{display:inline-block;font-size:13px;font-weight:700;padding:2px 9px;border-radius:99px;white-space:nowrap}
+.p-match{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.p-partial{background:color-mix(in srgb,var(--part) 20%,transparent);color:light-dark(#8a6200,#e8b931)}
+.p-miss,.p-notext,.p-error{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.p-blank,.p-nofile{background:var(--blank);color:var(--mut)}
+.detail{margin-top:26px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{font:600 15px Manrope,system-ui,sans-serif;min-height:42px;padding:0 14px;border:0;background:var(--bg);color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;border:1px solid var(--ink);border-radius:99px;padding:4px 6px 4px 12px}
+.chip button{border:0;background:none;color:var(--ink);font:700 16px Manrope,sans-serif;cursor:pointer;width:28px;height:28px}
+.tbl{background:var(--bg);border:1px solid var(--line);border-radius:12px;margin-top:12px;overflow-x:auto}
+.ev{font-size:14px;color:var(--mut);max-width:60ch}
+.ev mark{background:var(--yel);color:#101418;padding:0 2px;border-radius:2px}
+.note{display:block;font-size:13px;color:var(--mut);margin-top:2px}
+.nowrap{white-space:nowrap}
+.val{font-weight:600}
+.empty{padding:28px;text-align:center;color:var(--mut)}
+.extra{margin-top:20px;font-size:14px}
+.extra ul{margin:6px 0 0;padding-left:20px;columns:2 18em}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:15px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
+.toast.on{opacity:1}
+.foot{font-size:13px;color:var(--mut)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:600px){.pts th:nth-child(3),.pts td:nth-child(3){display:none}.pts select{width:100%}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding:10px 8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mut);font-weight:600;text-align:left;flex:none}.stack td:empty{display:none}.ev{max-width:none}.grid2{grid-template-columns:minmax(0,1fr)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1>PDF data check</h1>
+  <p class="lede">Check a batch of PDFs against a spreadsheet. Each row names its PDF in a file name column; the data points you tick are looked for in that PDF's text, as text, numbers or dates. Everything runs in your browser and no file leaves it.</p>
+
+  <div class="panels">
+    <section class="panel" aria-labelledby="h-sheet">
+      <h3 id="h-sheet">Spreadsheet</h3>
+      <label class="drop" id="dropSheet" tabindex="0">
+        <b>Drop the spreadsheet here</b><span>or click to choose: .xlsx, .xls, .csv, .ods</span>
+        <input type="file" id="inSheet" accept=".xlsx,.xlsm,.xls,.csv,.ods,.txt" hidden>
+      </label>
+      <div class="grid2">
+        <label class="field">Sheet<select id="selSheet"></select></label>
+        <label class="field">Header row<input type="number" id="inHdr" min="1" value="1"></label>
+      </div>
+      <label class="field">File name column<select id="selFile"></select></label>
+      <p class="status" id="stSheet">No spreadsheet yet.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="h-pdf">
+      <h3 id="h-pdf">PDFs</h3>
+      <label class="drop" id="dropPdf" tabindex="0">
+        <b>Drop the PDFs here</b><span>or click to choose several files</span>
+        <input type="file" id="inPdf" accept=".pdf,application/pdf" multiple hidden>
+      </label>
+      <div class="row">
+        <button class="btn ghost sm" id="btnFolder" type="button">Choose a folder</button>
+        <button class="btn ghost sm" id="btnClearPdf" type="button">Clear PDFs</button>
+        <input type="file" id="inFolder" webkitdirectory multiple hidden>
+      </div>
+      <div class="bar" id="bar" hidden><i></i></div>
+      <p class="status" id="stPdf">No PDFs yet.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="h-rules">
+      <h3 id="h-rules">Matching rules</h3>
+      <div class="grid2">
+        <label class="field">Number format<select id="selNum"><option value="en">1,234.56</option><option value="eu">1.234,56</option></select></label>
+        <label class="field">Date order<select id="selDate"><option value="dmy">Day first (31/12)</option><option value="mdy">Month first (12/31)</option></select></label>
+      </div>
+      <label class="field">Number tolerance (±)<input type="number" id="inTol" min="0" step="0.01" value="0.01"></label>
+      <p class="status">Text ignores case, accents and punctuation. Numbers match however they're formatted (£1,240.00 = 1240). Dates match in any common layout (03/11/2026 = 3 November 2026 = 2026-11-03).</p>
+    </section>
+  </div>
+</div></header>
+
+<section class="band"><div class="wrap">
+  <div class="secthead">
+    <div><h2 style="font-size:24px">Data points to check</h2><p class="status" style="margin-top:4px">Tick the columns to look for in each PDF, and choose how each is matched.</p></div>
+    <div class="row"><button class="btn ghost sm" id="btnAll" type="button">Tick all</button><button class="btn ghost sm" id="btnNone" type="button">Untick all</button></div>
+  </div>
+  <div class="tbl" style="margin-top:0"><table class="pts"><thead><tr><th style="width:56px">Check</th><th>Column</th><th>Example value</th><th style="width:180px">Match as</th></tr></thead><tbody id="tbPts"></tbody></table></div>
+</div></section>
+
+<section class="band report" id="report"><div class="wrap">
+  <div class="secthead">
+    <div><h2 id="headline">Add a spreadsheet to begin</h2><p class="status" id="subline" style="margin-top:6px"></p><p class="sample" id="sampleNote" hidden>Showing sample data: five invoice rows and five PDFs. Add your own spreadsheet and PDFs above to replace it.</p></div>
+    <div class="row">
+      <button class="btn" id="btnXlsx" type="button">Download Excel report</button>
+      <button class="btn ghost" id="btnCsv" type="button">CSV</button>
+      <button class="btn ghost" id="btnCopy" type="button">Copy table</button>
+    </div>
+  </div>
+  <div class="figs" id="figs"></div>
+
+  <div class="mxbox">
+    <div class="mxscroll"><div class="mx" id="mx"></div></div>
+    <div class="legend">
+      <span><i class="k match"></i>Found</span><span><i class="k partial"></i>Partly found</span><span><i class="k miss"></i>Not found</span><span><i class="k blank"></i>Blank in sheet</span><span><i class="k nofile"></i>No PDF / no text</span>
+      <span>Click a file or a box for its detail.</span>
+    </div>
+  </div>
+
+  <div class="detail" id="detail">
+    <div class="secthead">
+      <h2 style="font-size:24px">Detail</h2>
+      <div class="row">
+        <span id="chipBox"></span>
+        <div class="seg" role="group" aria-label="Show"><button type="button" id="fIssues" aria-pressed="true">Issues</button><button type="button" id="fAll" aria-pressed="false">All checks</button></div>
+        <input type="search" id="q" placeholder="Search files, values" aria-label="Search">
+      </div>
+    </div>
+    <div class="tbl"><table class="stack"><thead><tr><th>File</th><th>Data point</th><th>Sheet value</th><th>Result</th><th>Page</th><th>Evidence in PDF</th></tr></thead><tbody id="tbDet"></tbody></table></div>
+    <p class="status" id="detNote" style="margin-top:8px"></p>
+    <div class="extra" id="extra"></div>
+  </div>
+  <p class="foot" style="margin-top:28px">Scanned PDFs with no text layer can't be read and are flagged; run them through OCR first. Number matching ignores sign, so (120.00) and -120 both match 120.</p>
+</div></section>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LBL={match:'Found',partial:'Partly found',miss:'Not found',blank:'Blank in sheet',nofile:'PDF missing',notext:'No text in PDF',error:'Could not read PDF'};
+const FST={pass:'All found',review:'Check',fail:'Not found',nofile:'PDF missing',notext:'No text',error:'Unreadable'};
+const ISSUE=new Set(['partial','miss','nofile','notext','error']);
+const MODES=[['auto','Auto'],['text','Text'],['number','Number'],['date','Date'],['exact','Exact text'],['ignore','Don’t check']];
+const S={wb:null,sheetFile:'',sheet:null,cfg:null,docs:new Map(),loose:new Map(),res:null,filter:'issues',q:'',file:null,sample:false,busy:false};
+const set=()=>({num:$('selNum').value,dord:$('selDate').value,tol:Math.max(0,parseFloat($('inTol').value)||0)});
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},put(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let toastT;const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2600)};
+
+/* ---------- text preparation ---------- */
+function norm(str){let s='',map=[];for(let i=0;i<str.length;i++){const d=str[i].normalize('NFKD').replace(/[̀-ͯ]/g,'').toLowerCase();for(const ch of d){if(ch==='&'){if(s&&s[s.length-1]!==' '){s+=' ';map.push(i)}s+='and ';map.push(i,i,i,i)}else if(/[\p{L}\p{N}]/u.test(ch)){s+=ch;map.push(i)}else if(s&&s[s.length-1]!==' '){s+=' ';map.push(i)}}}
+  if(s.endsWith(' ')){s=s.slice(0,-1);map.pop()}return{s,map}}
+function squash(n){let s='',map=[],a=[],z=[];const t=n.s;for(let i=0;i<t.length;i++)if(t[i]!==' '){s+=t[i];map.push(n.map[i]);a.push(i===0||t[i-1]===' ');z.push(i===t.length-1||t[i+1]===' ')}return{s,map,a,z}}
+function prepPage(raw){const flat=raw.replace(/\s+/g,' ').trim();const n=norm(flat);return{flat,n,q:squash(n),cache:{}}}
+function prepDoc(name,pageTexts){const pages=pageTexts.map(prepPage);const tokens=new Set();let chars=0;for(const p of pages){chars+=p.q.s.length;for(const t of p.n.s.split(' '))if(t)tokens.add(t)}return{name,pages,tokens,notext:chars<15}}
+const fkey=s=>String(s??'').trim().split(/[\\/]/).pop().toLowerCase().replace(/\.pdf$/i,'').replace(/\s+/g,' ').trim();
+const loose=k=>k.replace(/[^\p{L}\p{N}]/gu,'');
+
+/* ---------- numbers ---------- */
+const esc=c=>c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+function numParts(fmt){return fmt==='eu'?{T:'.',D:','}:{T:',',D:'.'}}
+function numRe(fmt,anch){const{T,D}=numParts(fmt),t=esc(T),d=esc(D);const core=`\\d{1,3}(?:${t}\\d{3})+(?:${d}\\d+)?|\\d+(?:${d}\\d+)?|${d}\\d+`;
+  return anch?new RegExp(`^(?:${core})$`):new RegExp(`(?<![\\d${t}${d}])(?:${core})(?!\\d|[${t}${d}]\\d)`,'g')}
+const toNum=(m,fmt)=>{const{T,D}=numParts(fmt);return parseFloat(m.split(T).join('').replace(D,'.'))};
+function parseNum(str,fmt){let s=String(str).replace(/[£$€¥₹]|\b(?:GBP|USD|EUR|AUD|CAD|NZD|CHF|JPY|INR|ZAR)\b/gi,'').trim();
+  const pct=/%$/.test(s);s=s.replace(/%$/,'').replace(/^[(\-−–]\s*|\s*\)$/g,'').replace(/\s/g,'');if(!s||!numRe(fmt,true).test(s))return null;const v=toNum(s,fmt);return isFinite(v)?(pct?[v,v/100]:[v]):null}
+function numsOf(p,fmt){const k='n'+fmt;if(p.cache[k])return p.cache[k];const out=[];const re=numRe(fmt);let m;while((m=re.exec(p.flat)))out.push({v:toNum(m[0],fmt),i:m.index,len:m[0].length});return p.cache[k]=out}
+
+/* ---------- dates ---------- */
+const MONTHS={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+const MON='(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const iso=(y,m,d)=>{y=+y;m=+m;d=+d;if(y<100)y+=y<70?2000:1900;if(m<1||m>12||d<1||d>31)return null;return `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`};
+const DRE=[[/\b(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})\b/g,'ymd'],[/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4}|\d{2})\b/g,'num'],
+  [new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?[\\s\\-.]+(?:of\\s+)?${MON}\\.?,?[\\s\\-.]+(\\d{4}|\\d{2})\\b`,'gi'),'dmy'],
+  [new RegExp(`\\b${MON}\\.?[\\s\\-.]+(\\d{1,2})(?:st|nd|rd|th)?,?[\\s\\-.]+(\\d{4})\\b`,'gi'),'mdy']];
+function findDates(text,dord){const out=[];for(const[re,kind]of DRE){re.lastIndex=0;let m;while((m=re.exec(text))){let v=null;
+  if(kind==='ymd')v=iso(m[1],m[2],m[3]);
+  else if(kind==='num'){const[a,b]=dord==='mdy'?[m[2],m[1]]:[m[1],m[2]];v=iso(m[3],b,a)||iso(m[3],a,b)}
+  else if(kind==='dmy')v=iso(m[3],MONTHS[m[2].slice(0,3).toLowerCase()],m[1]);
+  else v=iso(m[3],MONTHS[m[1].slice(0,3).toLowerCase()],m[2]);
+  if(v)out.push({v,i:m.index,len:m[0].length})}}return out.sort((a,b)=>a.i-b.i)}
+function datesOf(p,dord){const k='d'+dord;return p.cache[k]||(p.cache[k]=findDates(p.flat,dord))}
+
+/* ---------- spreadsheet cells ---------- */
+const disp=c=>c==null?'':String(c.w??c.v??'').trim();
+const isDateCell=c=>c&&typeof XLSX!=='undefined'&&(c.t==='d'||(c.t==='n'&&c.z&&XLSX.SSF.is_date(c.z)));
+function cellDate(c,dord){if(c.t==='d'){const d=c.v;return iso(d.getFullYear(),d.getMonth()+1,d.getDate())}
+  if(isDateCell(c)){const p=XLSX.SSF.parse_date_code(c.v);return p?iso(p.y,p.m,p.d):null}
+  if(typeof c.v==='string'){const s=c.v.trim(),f=findDates(s,dord);if(f.length&&f[0].i<=1&&f[0].i+f[0].len>=s.length-1)return f[0].v}return null}
+function cellNums(c,s,auto){if(c.t==='n'){const v=Math.abs(c.v);return c.z&&String(c.z).includes('%')?[v,v*100]:[v]}
+  const t=String(c.v??'').trim();if(auto&&(/^0\d+$/.test(t)||/^\d{6,}$/.test(t)))return null;const r=parseNum(t,s.num);return r&&r.map(Math.abs)}
+function expectOf(c,mode,s){const shown=disp(c);if(!shown)return{kind:'blank',shown};
+  if(mode==='exact'||mode==='text')return{kind:mode,shown};
+  if(mode==='date'||mode==='auto'){const d=cellDate(c,s.dord);if(d)return{kind:'date',shown,iso:d};if(mode==='date')return{kind:'text',shown,note:'Not a date in the sheet; matched as text.'}}
+  if(mode==='number'||mode==='auto'){const n=cellNums(c,s,mode==='auto');if(n)return{kind:'number',shown,nums:n};if(mode==='number')return{kind:'text',shown,note:'Not a number in the sheet; matched as text.'}}
+  return{kind:'text',shown}}
+
+/* ---------- matching ---------- */
+function snip(flat,i,len){const a=Math.max(0,i-70),b=Math.min(flat.length,i+len+70);return{pre:(a>0?'…':'')+flat.slice(a,i),hit:flat.slice(i,i+len),post:flat.slice(i+len,b)+(b<flat.length?'…':'')}}
+function textFind(doc,e){for(let k=0;k<doc.pages.length;k++){const p=doc.pages[k],idx=(' '+p.n.s+' ').indexOf(' '+e+' ');if(idx>=0){const a=p.n.map[idx],b=p.n.map[idx+e.length-1]+1;return{page:k+1,ev:snip(p.flat,a,b-a)}}}
+  const es=e.replace(/ /g,'');if(es.length>=4)for(let k=0;k<doc.pages.length;k++){const p=doc.pages[k];let idx=-1;for(let j=p.q.s.indexOf(es);j>=0;j=p.q.s.indexOf(es,j+1))if(p.q.a[j]&&p.q.z[j+es.length-1]){idx=j;break}if(idx>=0){const a=p.q.map[idx],b=p.q.map[idx+es.length-1]+1;return{page:k+1,ev:snip(p.flat,a,b-a),note:'Matched ignoring spaces and punctuation.'}}}return null}
+function check(doc,ex,s){
+  if(ex.kind==='blank')return{st:'blank'};
+  if(ex.kind==='exact'){const want=ex.shown.replace(/\s+/g,' ');for(let k=0;k<doc.pages.length;k++){const i=doc.pages[k].flat.indexOf(want);if(i>=0)return{st:'match',page:k+1,ev:snip(doc.pages[k].flat,i,want.length)}}
+    const f=textFind(doc,norm(ex.shown).s);return f?{st:'partial',...f,note:'Found, but case, spacing or punctuation differs.'}:{st:'miss'}}
+  if(ex.kind==='number'){let best=null;for(let k=0;k<doc.pages.length;k++){for(const n of numsOf(doc.pages[k],s.num)){const d=Math.min(...ex.nums.map(x=>Math.abs(n.v-x)));
+      if(d<=s.tol+1e-9)return{st:'match',page:k+1,ev:snip(doc.pages[k].flat,n.i,n.len)};const rel=d/Math.max(1,Math.abs(ex.nums[0]));if(rel<0.1&&(!best||d<best.d))best={d,k,n}}}
+    const f=textFind(doc,norm(ex.shown).s);if(f)return{st:'match',...f};
+    return best?{st:'miss',page:best.k+1,ev:snip(doc.pages[best.k].flat,best.n.i,best.n.len),note:'Closest number in the PDF is shown.'}:{st:'miss'}}
+  if(ex.kind==='date'){const seen=[];for(let k=0;k<doc.pages.length;k++)for(const d of datesOf(doc.pages[k],s.dord)){if(d.v===ex.iso)return{st:'match',page:k+1,ev:snip(doc.pages[k].flat,d.i,d.len)};if(seen.length<4&&!seen.includes(d.v))seen.push(d.v)}
+    const f=textFind(doc,norm(ex.shown).s);if(f)return{st:'match',...f};return{st:'miss',note:seen.length?'Dates in the PDF: '+seen.join(', ')+'.':'No dates found in the PDF.'}}
+  const e=norm(ex.shown).s;if(!e)return{st:'blank'};const f=textFind(doc,e);if(f)return{st:'match',...f};
+  const toks=[...new Set(e.split(' '))],got=toks.filter(t=>doc.tokens.has(t));
+  if(toks.length>=2&&got.length/toks.length>=0.6){let bk=0,bc=-1;doc.pages.forEach((p,k)=>{const ps=new Set(p.n.s.split(' '));const c=got.filter(t=>ps.has(t)).length;if(c>bc){bc=c;bk=k}});
+    const p=doc.pages[bk],idx=(' '+p.n.s+' ').indexOf(' '+got[0]+' ');const r={st:'partial',page:bk+1,note:`${got.length} of ${toks.length} words found; missing: ${toks.filter(t=>!got.includes(t)).join(', ')}.`};
+    if(idx>=0){const a=p.n.map[idx],b=p.n.map[idx+got[0].length-1]+1;r.ev=snip(p.flat,a,b-a)}return r}
+  return{st:'miss'}}
+
+function run(){const sh=S.sheet;if(!sh){S.res=null;return}const s=set(),cfg=S.cfg;
+  const pts=sh.headers.map((name,i)=>({i,name,mode:cfg.cols[i].mode})).filter(p=>p.i!==cfg.fileCol&&cfg.cols[p.i].on&&p.mode!=='ignore');
+  const used=new Set(),seen=new Map(),files=[];let noName=0;
+  for(const row of sh.rows){const raw=disp(row.cells[cfg.fileCol]);const key=fkey(raw);if(!key){noName++;continue}
+    const doc=S.docs.get(key)||S.loose.get(loose(key));if(doc)used.add(doc);seen.set(key,(seen.get(key)||0)+1);
+    const f={row:row.r,name:raw,doc,checks:[]};
+    for(const p of pts){const ex=expectOf(row.cells[p.i]||{v:''},p.mode,s);let r;
+      if(!doc)r={st:ex.kind==='blank'?'blank':'nofile'};else if(doc.error)r={st:'error'};else if(doc.notext)r={st:ex.kind==='blank'?'blank':'notext'};else r=check(doc,ex,s);
+      if(ex.note&&!r.note)r.note=ex.note;f.checks.push({pt:p,ex,...r})}
+    const c=st=>f.checks.filter(x=>x.st===st).length;f.n={match:c('match'),partial:c('partial'),miss:c('miss'),blank:c('blank')};
+    f.status=!doc?'nofile':doc.error?'error':doc.notext?'notext':f.n.miss?'fail':f.n.partial?'review':'pass';files.push(f)}
+  const dups=[...seen].filter(([,n])=>n>1).map(([k])=>k);
+  const extra=[...new Set(S.docs.values())].filter(d=>!used.has(d));
+  const all=files.flatMap(f=>f.checks);const t=st=>all.filter(x=>x.st===st).length;
+  S.res={pts,files,extra,dups,noName,tot:{match:t('match'),partial:t('partial'),miss:t('miss'),blank:t('blank')}}}
+
+/* ---------- rendering ---------- */
+function renderPts(){const sh=S.sheet,tb=$('tbPts');if(!sh){tb.innerHTML='<tr><td colspan="4" class="empty">Columns appear here once a spreadsheet is loaded.</td></tr>';return}
+  tb.innerHTML=sh.headers.map((name,i)=>{if(i===S.cfg.fileCol)return'';const c=S.cfg.cols[i];const exv=(sh.rows.find(r=>disp(r.cells[i]))||{cells:[]}).cells[i];
+    return `<tr><td><input type="checkbox" data-on="${i}" aria-label="Check ${h(name)}" ${c.on?'checked':''}></td><td class="val">${h(name)}</td><td><div class="ex">${h(disp(exv))||'<i>empty</i>'}</div></td><td><select data-mode="${i}" aria-label="Match ${h(name)} as">${MODES.map(([v,l])=>`<option value="${v}" ${c.mode===v?'selected':''}>${l}</option>`).join('')}</select></td></tr>`}).join('')}
+function renderSheetCtl(){const sh=S.sheet;$('selSheet').innerHTML=(S.wb?S.wb.SheetNames:sh?[sh.sheetName]:[]).map(n=>`<option ${sh&&n===sh.sheetName?'selected':''}>${h(n)}</option>`).join('');
+  $('selFile').innerHTML=sh?sh.headers.map((n,i)=>`<option value="${i}" ${i===S.cfg.fileCol?'selected':''}>${h(n)}</option>`).join(''):'';
+  $('stSheet').innerHTML=sh?`<b>${h(S.sheetFile)}</b> · ${sh.rows.length} rows · ${sh.headers.length} columns`:'No spreadsheet yet.'}
+function renderPdfStatus(){const docs=[...new Set(S.docs.values())];if(!docs.length){$('stPdf').textContent='No PDFs yet.';return}
+  const nt=docs.filter(d=>d.notext).length,er=docs.filter(d=>d.error).length,pg=docs.reduce((a,d)=>a+d.pages.length,0);
+  $('stPdf').innerHTML=`<b>${docs.length} PDF${docs.length>1?'s':''}</b> read · ${pg} pages`+(nt?` · <span class="warn">${nt} with no text</span>`:'')+(er?` · <span class="warn">${er} unreadable</span>`:'')}
+function fig(n,l,cls){return`<div class="${cls||'fg'}"><div class="num">${n}</div><div class="lab">${l}</div></div>`}
+function renderReport(){const r=S.res;$('sampleNote').hidden=!S.sample;const exp=!r||!r.files.length;['btnXlsx','btnCsv','btnCopy'].forEach(id=>$(id).disabled=exp);
+  if(!S.sheet){$('headline').textContent='Add a spreadsheet to begin';$('subline').textContent='';$('figs').innerHTML='';$('mx').innerHTML='';renderDetail();return}
+  const nDocs=S.docs.size;if(!nDocs&&!S.busy){$('headline').textContent=`Spreadsheet ready: ${S.sheet.rows.length} rows. Now add the PDFs.`}
+  const F=r.files,pass=F.filter(f=>f.status==='pass').length,found=F.filter(f=>f.doc).length,t=r.tot,checked=t.match+t.partial+t.miss;
+  const rate=checked?Math.round(t.match/checked*1000)/10:0;
+  if(nDocs||S.busy){$('headline').textContent=!r.pts.length?'Tick at least one data point to check':`${pass} of ${F.length} files match every data point`}
+  const issues=F.filter(f=>f.status!=='pass').length;
+  $('subline').textContent=nDocs?[issues?`${issues} file${issues>1?'s':''} to look at`:'Nothing to follow up',t.miss?`${t.miss} value${t.miss>1?'s':''} not found`:'',t.partial?`${t.partial} partly found`:'',F.length-found?`${F.length-found} PDF${F.length-found>1?'s':''} missing`:'',r.extra.length?`${r.extra.length} PDF${r.extra.length>1?'s':''} not in the sheet`:''].filter(Boolean).join(' · '):'';
+  $('figs').innerHTML=nDocs?fig(rate+'%',`of ${checked} checks found in the PDFs`,'fig1')+fig(`${found}/${F.length}`,'rows with a matching PDF')+fig(t.miss,'values not found')+fig(t.partial,'partly found')+fig(F.length-found,'PDFs missing')+fig(r.extra.length,'PDFs not in the sheet'):'';
+  renderMatrix();renderDetail()}
+function renderMatrix(){const r=S.res,mx=$('mx');if(!r||!S.docs.size||!r.pts.length){mx.innerHTML='';mx.style.gridTemplateColumns='';return}
+  mx.style.gridTemplateColumns=`minmax(120px,260px) repeat(${r.pts.length},26px) max-content`;
+  const glyph={match:'✓',partial:'!',miss:'×',blank:'',nofile:'',notext:'',error:''};
+  let html='<div></div>'+r.pts.map(p=>`<div class="h" title="${h(p.name)}">${h(p.name)}</div>`).join('')+'<div></div>';
+  r.files.forEach((f,fi)=>{html+=`<button class="fn" type="button" data-f="${fi}" title="${h(f.name)} (row ${f.row})">${h(f.name)}</button>`+f.checks.map((c,ci)=>`<button class="c ${c.st}" type="button" data-f="${fi}" title="${h(f.name)} · ${h(c.pt.name)}: ${LBL[c.st]}" aria-label="${h(f.name)}, ${h(c.pt.name)}: ${LBL[c.st]}">${glyph[c.st]}</button>`).join('')+`<div class="st"><span class="pill p-${{pass:'match',review:'partial',fail:'miss'}[f.status]||f.status}">${FST[f.status]}</span></div>`});
+  mx.innerHTML=html}
+function detRows(){const r=S.res;if(!r)return[];const rows=[];for(const f of r.files){if(S.file!=null&&f!==r.files[S.file])continue;
+  if(['nofile','notext','error'].includes(f.status)){rows.push({f,c:{st:f.status,pt:{name:'(whole file)'},ex:{shown:''},note:f.status==='nofile'?'No PDF with this file name was added.':f.status==='notext'?'The PDF has no text layer; it is probably a scan. Run OCR and add it again.':f.doc.error}});continue}
+  for(const c of f.checks)if(S.file!=null||S.filter==='all'||ISSUE.has(c.st))rows.push({f,c})}
+  const q=S.q.trim().toLowerCase();return q?rows.filter(({f,c})=>(f.name+' '+c.pt.name+' '+c.ex.shown).toLowerCase().includes(q)):rows}
+function renderDetail(){const rows=detRows(),tb=$('tbDet'),max=400;
+  $('chipBox').innerHTML=S.file!=null&&S.res?`<span class="chip">${h(S.res.files[S.file].name)}<button type="button" id="chipX" aria-label="Show all files">×</button></span>`:'';
+  $('fIssues').setAttribute('aria-pressed',S.filter==='issues');$('fAll').setAttribute('aria-pressed',S.filter==='all');
+  if(!rows.length){tb.innerHTML=`<tr><td colspan="6" class="empty">${!S.res||!S.docs.size?'Results appear here once the spreadsheet and PDFs are in.':S.filter==='issues'&&S.file==null?'No issues: every ticked value was found.':'No checks match this search.'}</td></tr>`}
+  else tb.innerHTML=rows.slice(0,max).map(({f,c})=>{const ev=c.ev?`${h(c.ev.pre)}<mark>${h(c.ev.hit)}</mark>${h(c.ev.post)}`:'';
+    return `<tr><td class="val">${h(f.name)}<span class="note">Row ${f.row}</span></td><td>${h(c.pt.name)}</td><td class="val">${h(c.ex.shown)}</td><td><span class="pill p-${c.st}">${LBL[c.st]}</span></td><td class="nowrap">${c.page?'p. '+c.page:''}</td><td class="ev">${ev}${c.note?`<span class="note">${h(c.note)}</span>`:''}</td></tr>`}).join('');
+  const r=S.res;$('detNote').textContent=rows.length>max?`Showing the first ${max} of ${rows.length} rows. Search to narrow it, or download the report for all of them.`:'';
+  let ex='';if(r&&r.extra.length)ex+=`<b>PDFs not named in the sheet (${r.extra.length})</b><ul>${r.extra.map(d=>`<li>${h(d.name)}</li>`).join('')}</ul>`;
+  if(r&&r.dups.length)ex+=`<p class="warn" style="margin-top:10px">File names listed more than once in the sheet: ${r.dups.map(h).join(', ')}. Each row is checked against the same PDF.</p>`;
+  if(r&&r.noName)ex+=`<p class="status" style="margin-top:10px">${r.noName} row${r.noName>1?'s have':' has'} no file name and ${r.noName>1?'were':'was'} skipped.</p>`;
+  $('extra').innerHTML=ex}
+function renderAll(){renderSheetCtl();renderPts();renderPdfStatus();renderReport()}
+const rerun=()=>{run();saveCfg();renderReport()};
+
+/* ---------- spreadsheet loading ---------- */
+function parseSheet(ws,hdr){const ref=ws&&ws['!ref'];if(!ref)return{headers:[],rows:[]};const R=XLSX.utils.decode_range(ref);const hr=Math.max(R.s.r,hdr-1);
+  let cols=[];for(let c=R.s.c;c<=R.e.c;c++)cols.push(c);
+  const cell=(r,c)=>ws[XLSX.utils.encode_cell({r,c})]||null;const rows=[];
+  for(let r=hr+1;r<=R.e.r;r++){const cells=cols.map(c=>cell(r,c));if(cells.some(x=>disp(x)))rows.push({r:r+1,cells})}
+  const keep=cols.map((c,k)=>disp(cell(hr,c))||rows.some(rw=>disp(rw.cells[k])));
+  const headers=cols.map((c,k)=>disp(cell(hr,c))||'Column '+XLSX.utils.encode_col(c));
+  return{headers:headers.filter((_,k)=>keep[k]),rows:rows.map(rw=>({r:rw.r,cells:rw.cells.filter((_,k)=>keep[k])}))}}
+function guessFileCol(sh){let i=sh.headers.findIndex(n=>/file|pdf|document|attachment/i.test(n));if(i>=0)return i;
+  let best=0,bs=-1;sh.headers.forEach((_,k)=>{const sc=sh.rows.filter(r=>/\.pdf$/i.test(disp(r.cells[k]))).length;if(sc>bs){bs=sc;best=k}});return best}
+const cfgKey=()=>'pdfcheck:cfg:'+S.sheet.headers.join('|');
+function useSheet(name){const ws=S.wb.Sheets[name];const sh=parseSheet(ws,parseInt($('inHdr').value)||1);sh.sheetName=name;S.sheet=sh;
+  const saved=store.get(cfgKey());const cols=sh.headers.map((_,i)=>saved&&saved.cols&&saved.cols[i]?saved.cols[i]:{on:true,mode:'auto'});
+  S.cfg={fileCol:saved&&saved.fileCol<sh.headers.length?saved.fileCol:guessFileCol(sh),cols};run();renderAll()}
+function saveCfg(){if(S.sheet&&!S.sample)store.put(cfgKey(),S.cfg)}
+function endSample(){if(!S.sample)return;S.sample=false;S.sheet=null;S.wb=null;S.cfg=null;S.docs.clear();S.loose.clear();S.file=null}
+async function loadSheet(file){if(!file)return;if(typeof XLSX==='undefined'){toast('The spreadsheet reader has not loaded yet');return}
+  try{const buf=await file.arrayBuffer();const csv=/\.(csv|txt)$/i.test(file.name);const wb=XLSX.read(buf,{type:'array',cellNF:true,cellDates:false,raw:csv});
+    endSample();S.wb=wb;S.sheetFile=file.name;S.file=null;useSheet(wb.SheetNames[0]);toast('Spreadsheet loaded')}
+  catch(e){toast('Could not read that spreadsheet: '+(e.message||e))}}
+
+/* ---------- PDF loading ---------- */
+async function pdfText(file){const buf=await file.arrayBuffer();const doc=await pdfjsLib.getDocument({data:buf,isEvalSupported:false,useSystemFonts:true}).promise;const pages=[];
+  try{for(let n=1;n<=doc.numPages;n++){const pg=await doc.getPage(n);const tc=await pg.getTextContent();let s='',px=null,py=null;
+    for(const it of tc.items){if(!('str' in it))continue;const x=it.transform[4],y=it.transform[5],fh=Math.abs(it.transform[3])||it.height||10;
+      if(py!==null){if(Math.abs(y-py)>fh*0.5)s+='\n';else if(x-px>fh*0.12)s+=' '}
+      s+=it.str;px=x+(it.width||0);py=y;if(it.hasEOL){s+='\n';py=null}}
+    pages.push(s);pg.cleanup()}}finally{doc.destroy()}return pages}
+async function loadPdfs(list){const files=[...list].filter(f=>/\.pdf$/i.test(f.name));if(!files.length){toast('No PDF files in that selection');return}
+  if(typeof pdfjsLib==='undefined'){toast('The PDF reader has not loaded yet');return}
+  endSample();S.busy=true;const bar=$('bar');bar.hidden=false;let done=0;
+  for(const f of files){$('stPdf').innerHTML=`Reading ${done+1} of ${files.length}: <b>${h(f.name)}</b>`;let d;
+    try{d=prepDoc(f.name,await pdfText(f))}catch(e){d={name:f.name,pages:[],tokens:new Set(),error:'Could not open: '+(e&&e.name==='PasswordException'?'the PDF is password protected.':(e.message||e))}}
+    const k=fkey(f.name);S.docs.set(k,d);S.loose.set(loose(k),d);done++;bar.firstElementChild.style.width=(done/files.length*100)+'%';
+    if(done%10===0||done===files.length){run();renderReport()}await new Promise(r=>setTimeout(r,0))}
+  S.busy=false;bar.hidden=true;run();renderAll();toast(`${files.length} PDF${files.length>1?'s':''} read`)}
+
+/* ---------- export ---------- */
+const today=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+function detailAoa(){const out=[['File name','Sheet row','Data point','Sheet value','Matched as','Result','Page','Evidence in PDF','Note']];
+  for(const f of S.res.files){if(['nofile','notext','error'].includes(f.status)){out.push([f.name,f.row,'(whole file)','','',LBL[f.status],'','',f.status==='error'?f.doc.error:'']);continue}
+    for(const c of f.checks)out.push([f.name,f.row,c.pt.name,c.ex.shown,c.ex.kind==='blank'?'':c.ex.kind,LBL[c.st],c.page||'',c.ev?(c.ev.pre+c.ev.hit+c.ev.post):'',c.note||''])}return out}
+function summaryAoa(){return[['File name','Sheet row','PDF found','Pages','Status','Found','Partly found','Not found','Blank in sheet']].concat(S.res.files.map(f=>[f.name,f.row,f.doc?'Yes':'No',f.doc?f.doc.pages.length:'',FST[f.status],f.n.match,f.n.partial,f.n.miss,f.n.blank]))}
+let dlP=null;try{dlP=window.claude&&window.claude.use?window.claude.use('downloads'):null}catch(e){dlP=null}
+async function saveFile(name,data,mime){let dl=null;try{dl=dlP?await dlP:null}catch(e){dl=null}
+  if(dl){try{await dl.save({filename:name,data});toast('Saved '+name)}catch(e){toast(e&&e.code==='declined'?'Download cancelled':'Could not save the file'+(e&&e.message?': '+e.message:''))}return}
+  const url=URL.createObjectURL(new Blob([data],{type:mime}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000)}
+const csvOf=aoa=>aoa.map(r=>r.map(v=>{v=String(v??'');return/[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
+$('btnXlsx').onclick=()=>{if(!S.res)return;const wb=XLSX.utils.book_new(),s=set();
+  const add=(aoa,name,w)=>{const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=w.map(x=>({wch:x}));ws['!autofilter']={ref:ws['!ref']};XLSX.utils.book_append_sheet(wb,ws,name)};
+  add(summaryAoa(),'Summary',[34,10,10,8,14,8,12,10,14]);add(detailAoa(),'Detail',[34,10,24,26,10,16,7,80,40]);
+  add([['File name','Pages']].concat(S.res.extra.map(d=>[d.name,d.pages.length])),'PDFs not in sheet',[40,8]);
+  const t=S.res.tot;add([['Report date',today()],['Spreadsheet',S.sheetFile],['Sheet',S.sheet.sheetName],['File name column',S.sheet.headers[S.cfg.fileCol]],['Data points',S.res.pts.map(p=>p.name+' ('+p.mode+')').join(', ')],['Number format',s.num==='eu'?'1.234,56':'1,234.56'],['Date order',s.dord==='mdy'?'Month first':'Day first'],['Tolerance',s.tol],['Files in sheet',S.res.files.length],['PDFs read',S.docs.size],['Values found',t.match],['Partly found',t.partial],['Not found',t.miss]],'About',[20,60]);
+  saveFile(`pdf-data-check-${today()}.xlsx`,XLSX.write(wb,{type:'array',bookType:'xlsx'}),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')};
+$('btnCsv').onclick=()=>{if(S.res)saveFile(`pdf-data-check-${today()}.csv`,'﻿'+csvOf(detailAoa()),'text/csv')};
+$('btnCopy').onclick=async()=>{if(!S.res)return;const tsv=detailAoa().map(r=>r.map(v=>String(v??'').replace(/[\t\n\r]+/g,' ')).join('\t')).join('\n');
+  try{await navigator.clipboard.writeText(tsv);toast('Copied: paste it into Excel or Sheets')}catch(e){toast('Copy was blocked by the browser')}};
+
+/* ---------- events ---------- */
+function wireDrop(zone,input,fn,multi){zone.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();input.click()}});
+  ['dragenter','dragover'].forEach(t=>zone.addEventListener(t,e=>{e.preventDefault();zone.classList.add('over')}));
+  ['dragleave','drop'].forEach(t=>zone.addEventListener(t,e=>{e.preventDefault();zone.classList.remove('over')}));
+  zone.addEventListener('drop',e=>{const fl=e.dataTransfer.files;if(fl.length)fn(multi?fl:fl[0])});input.addEventListener('change',()=>{if(input.files.length)fn(multi?input.files:input.files[0]);input.value=''})}
+wireDrop($('dropSheet'),$('inSheet'),loadSheet,false);wireDrop($('dropPdf'),$('inPdf'),loadPdfs,true);
+$('btnFolder').onclick=()=>$('inFolder').click();$('inFolder').addEventListener('change',e=>{loadPdfs(e.target.files);e.target.value=''});
+$('btnClearPdf').onclick=()=>{endSample();S.docs.clear();S.loose.clear();S.file=null;run();renderAll()};
+$('selSheet').onchange=e=>{if(S.wb)useSheet(e.target.value)};
+$('inHdr').onchange=()=>{if(S.wb)useSheet(S.sheet.sheetName)};
+$('selFile').onchange=e=>{S.cfg.fileCol=+e.target.value;run();saveCfg();renderAll()};
+['selNum','selDate','inTol'].forEach(id=>$(id).addEventListener('change',()=>{for(const d of S.docs.values())for(const p of d.pages)p.cache={};store.put('pdfcheck:set',set());rerun()}));
+$('tbPts').addEventListener('change',e=>{const t=e.target;if(t.dataset.on!=null)S.cfg.cols[+t.dataset.on].on=t.checked;else if(t.dataset.mode!=null)S.cfg.cols[+t.dataset.mode].mode=t.value;else return;rerun()});
+$('btnAll').onclick=()=>{if(!S.cfg)return;S.cfg.cols.forEach(c=>c.on=true);renderPts();rerun()};
+$('btnNone').onclick=()=>{if(!S.cfg)return;S.cfg.cols.forEach(c=>c.on=false);renderPts();rerun()};
+$('mx').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;S.file=+b.dataset.f;renderDetail();$('detail').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})});
+$('chipBox').addEventListener('click',e=>{if(e.target.id==='chipX'){S.file=null;renderDetail()}});
+$('fIssues').onclick=()=>{S.filter='issues';renderDetail()};$('fAll').onclick=()=>{S.filter='all';renderDetail()};
+$('q').addEventListener('input',e=>{S.q=e.target.value;renderDetail()});
+const sv=store.get('pdfcheck:set');if(sv){$('selNum').value=sv.num||'en';$('selDate').value=sv.dord||'dmy';$('inTol').value=sv.tol??0.01}
+
+/* ---------- sample data (shown until real files are added) ---------- */
+{const st=v=>({t:'s',v,w:v}),nm=v=>({t:'n',v,z:'#,##0.00',w:v.toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2})});
+ const rows=[['INV-24017.pdf','Harbour Print Ltd','INV-24017','03/11/2026',1240,248,1488,'PO-55102'],['INV-24018.pdf','Northgate Supplies','INV-24018','05/11/2026',860.5,172.1,1032.6,'PO-55117'],
+  ['INV-24021.pdf','Kestrel Logistics','INV-24021','12/11/2026',3415,683,4098,'PO-55140'],['INV-24025.pdf','Brightwell & Co','INV-24025','18/11/2026',512.75,102.55,615.3,'PO-55162'],
+  ['INV-24030.pdf','Alder Facilities','INV-24030','24/11/2026',2200,440,2640,'PO-55188']];
+ S.sheet={sheetName:'Invoices',headers:['File name','Supplier','Invoice number','Invoice date','Net amount','VAT','Total','PO number'],rows:rows.map((r,i)=>({r:i+2,cells:r.map((v,k)=>typeof v==='number'?nm(v):st(v))}))};
+ S.cfg={fileCol:0,cols:S.sheet.headers.map(()=>({on:true,mode:'auto'}))};S.sheetFile='invoices-november.xlsx';
+ const docs={'INV-24017.pdf':['Harbour Print Ltd\n14 Quay Street, Bristol BS1 4DJ\nINVOICE\nInvoice no: INV-24017\nDate: 03/11/2026\nYour order: PO-55102\nLeaflets A5 x 5000 1,240.00\nNet 1,240.00\nVAT @ 20% 248.00\nTotal due £1,488.00'],
+  'INV-24018.pdf':['NORTHGATE SUPPLIES\nTax invoice INV-24018\nIssued 5 November 2026\nPurchase order PO-55117\nOffice chairs (4) 860.50\nSubtotal 860.50 VAT 172.10','Page 2\nAmount payable GBP 1,032.60\nPayment within 30 days'],
+  'INV-24021.pdf':['Kestrel Logistics\nInvoice INV-24021 Date 12-Nov-2026\nPO ref PO-55140\nPallet freight Bristol to Leeds 3,415.00\nVAT 683.00\nTotal 4,089.00'],
+  'INV-24025.pdf':['Brightwell and Company Ltd\nInvoice INV-24025\n18th November 2026\nOrder PO 55162\nWindow cleaning, November 512.75\nVAT 102.55\nTotal 615.30'],
+  'CN-0091.pdf':['Harbour Print Ltd\nCREDIT NOTE CN-0091\nAgainst invoice INV-23880\nCredit 120.00']};
+ for(const[n,p]of Object.entries(docs)){const d=prepDoc(n,p),k=fkey(n);S.docs.set(k,d);S.loose.set(loose(k),d)}
+ S.sample=true;run();renderAll()}
+}
+</script>
+</body>
+</html>
