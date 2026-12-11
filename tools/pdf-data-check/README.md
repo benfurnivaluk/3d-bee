@@ -22,3 +22,19 @@ Everything runs in the browser; no file is uploaded.
 To rebuild the offline file after changing `index.html`: `python3 build_offline.py` (uses the copies in `vendor/`; both libraries are Apache-2.0, licences included).
 
 Limits: scanned PDFs with no text layer are flagged, not OCR'd. Number matching ignores sign.
+
+## Artwork proof mode (campaign distribution sheets)
+
+Switches on automatically when the workbook has a sheet with a `SWA FILE NAME` label (e.g. `MAIN DISTRO`), where each artwork asset is a **column**. One record is made per file name (cells holding two names, e.g. `CA-40` and `US-55`, become two records).
+
+Each proof PDF is matched by its file number (`MX-1`, `US-55`, also `372_SW26_VD27_NAM_USA_…` → `US-372`) and its info box is read by position (the labels there are graphics, the values are text). Checks:
+
+| Check | Proof | Sheet |
+|---|---|---|
+| File name on proof | `File Name :` line, first part | `SWA FILE NAME` |
+| UID on proof | `File Name :` line, second part | `UID` |
+| Size on proof (in) | `36.34 x 47.36` box (±0.01 in; swapped W/H and disagreeing dimension arrows flagged) | `Width INCHES` × `Height INCHES` |
+| Substrate | info box (and file name line) | `Material` |
+| Country | info box (and file name line) | from the file number prefix |
+| QTY | info box | `Allocation Total`, or the per-country sum of store rows for two-name columns |
+| PDF file name | the PDF's own name | contains `SWA FILE NAME` |
