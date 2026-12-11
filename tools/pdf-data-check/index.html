@@ -375,10 +375,12 @@ async function loadSheet(file){if(!file)return;if(typeof XLSX==='undefined'){toa
 const WSRC='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 let pool=null;
 async function getPool(){if(pool)return pool;const n=Math.min(4,Math.max(2,(navigator.hardwareConcurrency||4)-1));pool=[];
-  try{const url=URL.createObjectURL(new Blob([`try{importScripts(${JSON.stringify(WSRC)});postMessage({probe:1})}catch(e){postMessage({probe:0})}`],{type:'text/javascript'}));const ws=[];
+  const inl=document.getElementById('pdfw'),src=inl?inl.textContent:null;
+  try{const url=URL.createObjectURL(new Blob([src?src+'\n;postMessage({probe:1});':`try{importScripts(${JSON.stringify(WSRC)});postMessage({probe:1})}catch(e){postMessage({probe:0})}`],{type:'text/javascript'}));const ws=[];
     for(let i=0;i<n;i++)ws.push(new Worker(url));
     const ok=await Promise.all(ws.map(w=>new Promise(res=>{const t=setTimeout(()=>res(false),20000);w.addEventListener('message',function f(e){if(e.data&&'probe' in e.data){clearTimeout(t);w.removeEventListener('message',f);res(!!e.data.probe)}});w.addEventListener('error',()=>{clearTimeout(t);res(false)},{once:true})})));
     if(ok.every(Boolean))pool=ws.map(w=>new pdfjsLib.PDFWorker({port:w}));else ws.forEach(w=>w.terminate())}catch(e){pool=[]}
+  if(!pool.length&&src&&!globalThis.pdfjsWorker)await new Promise(res=>{const sc=document.createElement('script');sc.src=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));sc.onload=sc.onerror=res;document.head.append(sc)});
   return pool}
 async function pdfText(file,worker){const buf=await file.arrayBuffer();const task=pdfjsLib.getDocument({data:buf,isEvalSupported:false,useSystemFonts:true,worker});let tm;
   const read=(async()=>{const doc=await task.promise;const pages=[];

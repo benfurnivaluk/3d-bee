@@ -12,6 +12,13 @@ A single-page tool that checks a batch of PDFs against a spreadsheet.
    - *Exact text*: case-sensitive
 4. **Report**: a files × data-points matrix, a detail table with page numbers and quoted evidence, and an Excel report (Summary, Detail, PDFs not in sheet, About) or CSV.
 
-Everything runs in the browser; no file is uploaded. Open `index.html` in a browser (it loads SheetJS 0.18.5 and pdf.js 3.11.174 from cdnjs).
+Everything runs in the browser; no file is uploaded.
+
+## Running it
+
+- **Offline (recommended for local use):** open `pdf-data-check-offline.html` in Chrome, Edge or Firefox; double-clicking works. It is one 2.3 MB file with SheetJS and pdf.js built in, so it needs no internet and no install. Copy it anywhere, including a shared drive or a machine with no network.
+- **Online:** `index.html` is the same app but loads SheetJS 0.18.5 and pdf.js 3.11.174 from cdnjs.
+
+To rebuild the offline file after changing `index.html`: `python3 build_offline.py` (uses the copies in `vendor/`; both libraries are Apache-2.0, licences included).
 
 Limits: scanned PDFs with no text layer are flagged, not OCR'd. Number matching ignores sign.
