@@ -132,11 +132,11 @@ td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
     <section class="panel" aria-labelledby="h-pdf">
       <h3 id="h-pdf">PDFs</h3>
       <label class="drop" id="dropPdf" tabindex="0">
-        <b>Drop the PDFs here</b><span>or click to choose several files</span>
-        <input type="file" id="inPdf" accept=".pdf,application/pdf" multiple hidden>
+        <b>Drop PDFs or a whole folder here</b><span>or click to choose files. A spreadsheet in the same folder is picked up too.</span>
+        <input type="file" id="inPdf" accept=".pdf,application/pdf,.xlsx,.xlsm,.xls,.csv,.ods" multiple hidden>
       </label>
       <div class="row">
-        <button class="btn ghost sm" id="btnFolder" type="button">Choose a folder</button>
+        <button class="btn sm" id="btnFolder" type="button">Choose a folder</button>
         <button class="btn ghost sm" id="btnClearPdf" type="button">Clear PDFs</button>
         <button class="btn ghost sm" id="btnStop" type="button" hidden>Stop</button>
         <input type="file" id="inFolder" webkitdirectory multiple hidden>
@@ -372,10 +372,10 @@ function renderPts(){const sh=S.sheet,tb=$('tbPts');if(!sh){tb.innerHTML='<tr><t
     return `<tr><td><input type="checkbox" data-on="${i}" aria-label="Check ${h(name)}" ${c.on?'checked':''}></td><td class="val">${h(name)}</td><td><div class="ex">${h(disp(exv))||'<i>empty</i>'}</div></td><td><select data-mode="${i}" aria-label="Match ${h(name)} as">${MODES.map(([v,l])=>`<option value="${v}" ${c.mode===v?'selected':''}>${l}</option>`).join('')}</select></td></tr>`}).join('')}
 function renderSheetCtl(){const sh=S.sheet;$('selSheet').innerHTML=(S.wb?S.wb.SheetNames:sh?[sh.sheetName]:[]).map(n=>`<option ${sh&&n===sh.sheetName?'selected':''}>${h(n)}</option>`).join('');
   $('selFile').innerHTML=sh?sh.headers.map((n,i)=>`<option value="${i}" ${i===S.cfg.fileCol?'selected':''}>${h(n)}</option>`).join(''):'';
-  $('stSheet').innerHTML=sh?`<b>${h(S.sheetFile)}</b> · ${sh.rows.length} rows · ${sh.headers.length} columns`:'No spreadsheet yet.'}
+  $('stSheet').innerHTML=sh?`<b>${h(S.sheetFile)}</b> · ${sh.rows.length} rows · ${sh.headers.length} columns`+(S.sheetNote?`<br>${h(S.sheetNote)}`:''):'No spreadsheet yet.'}
 function renderPdfStatus(){const docs=[...new Set(S.docs.values())];if(!docs.length){$('stPdf').textContent='No PDFs yet.';return}
   const nt=docs.filter(d=>d.notext).length,er=docs.filter(d=>d.error).length,pg=docs.reduce((a,d)=>a+d.pages.length,0);
-  $('stPdf').innerHTML=`<b>${docs.length} PDF${docs.length>1?'s':''}</b> read · ${pg} pages`+(nt?` · <span class="warn">${nt} with no text</span>`:'')+(er?` · <span class="warn">${er} unreadable</span>`:'')}
+  $('stPdf').innerHTML=`<b>${docs.length} PDF${docs.length>1?'s':''}</b> read · ${pg} pages`+(nt?` · <span class="warn">${nt} with no text</span>`:'')+(er?` · <span class="warn">${er} unreadable</span>`:'')+(S.pdfNote?`<br><span class="warn">${h(S.pdfNote)}</span>`:'')}
 function fig(n,l,cls){return`<div class="${cls||'fg'}"><div class="num">${n}</div><div class="lab">${l}</div></div>`}
 function renderReport(){const r=S.res;$('sampleNote').hidden=!S.sample;const exp=!r||!r.files.length;['btnXlsx','btnCsv','btnCopy'].forEach(id=>$(id).disabled=exp);
   if(!S.sheet){$('headline').textContent='Add a spreadsheet to begin';$('subline').textContent='';$('figs').innerHTML='';$('mx').innerHTML='';renderDetail();return}
@@ -430,7 +430,7 @@ function saveCfg(){if(S.sheet&&!S.sample)store.put(cfgKey(),S.cfg)}
 function endSample(){if(!S.sample)return;S.sample=false;S.sheet=null;S.wb=null;S.cfg=null;S.docs.clear();S.loose.clear();S.file=null}
 async function loadSheet(file){if(!file)return;if(typeof XLSX==='undefined'){toast('The spreadsheet reader has not loaded yet');return}
   try{const buf=await file.arrayBuffer();const csv=/\.(csv|txt)$/i.test(file.name);const wb=XLSX.read(buf,{type:'array',cellNF:true,cellDates:false,raw:csv});
-    endSample();S.wb=wb;S.sheetFile=file.name;S.file=null;useSheet(wb.SheetNames[0]);toast('Spreadsheet loaded')}
+    endSample();S.wb=wb;S.sheetFile=file.name;S.sheetNote='';S.file=null;useSheet(wb.SheetNames[0]);toast('Spreadsheet loaded')}
   catch(e){toast('Could not read that spreadsheet: '+(e.message||e))}}
 
 /* ---------- PDF loading ---------- */
@@ -494,11 +494,23 @@ $('btnCopy').onclick=async()=>{if(!S.res)return;const tsv=detailAoa().map(r=>r.m
 function wireDrop(zone,input,fn,multi){zone.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();input.click()}});
   ['dragenter','dragover'].forEach(t=>zone.addEventListener(t,e=>{e.preventDefault();zone.classList.add('over')}));
   ['dragleave','drop'].forEach(t=>zone.addEventListener(t,e=>{e.preventDefault();zone.classList.remove('over')}));
-  zone.addEventListener('drop',e=>{const fl=e.dataTransfer.files;if(fl.length)fn(multi?fl:fl[0])});input.addEventListener('change',()=>{if(input.files.length)fn(multi?input.files:input.files[0]);input.value=''})}
-wireDrop($('dropSheet'),$('inSheet'),loadSheet,false);wireDrop($('dropPdf'),$('inPdf'),loadPdfs,true);
-$('btnFolder').onclick=()=>$('inFolder').click();$('inFolder').addEventListener('change',e=>{loadPdfs(e.target.files);e.target.value=''});
+  zone.addEventListener('drop',async e=>{if(multi){const fl=await filesFromDrop(e.dataTransfer);if(fl.length)fn(fl)}else{const fl=e.dataTransfer.files;if(fl.length)fn(fl[0])}});input.addEventListener('change',()=>{if(input.files.length)fn(multi?input.files:input.files[0]);input.value=''})}
+async function filesFromDrop(dt){const ents=[...(dt.items||[])].map(i=>i.webkitGetAsEntry?i.webkitGetAsEntry():null).filter(Boolean);if(!ents.length)return[...dt.files];const out=[];
+  const walk=async en=>{if(en.isFile){try{out.push(await new Promise((res,rej)=>en.file(res,rej)))}catch(e){}}else if(en.isDirectory){const rd=en.createReader();let b;do{b=await new Promise((res,rej)=>rd.readEntries(res,rej));for(const c of b)await walk(c)}while(b.length)}};
+  for(const en of ents)await walk(en);return out}
+const SHEET_RE=/\.(xlsx|xlsm|xls|csv|ods)$/i;
+async function loadMixed(list){const all=[...list].filter(f=>!/^(~\$|\.)/.test(f.name));
+  const sheets=all.filter(f=>SHEET_RE.test(f.name)&&!/^pdf-data-check-/i.test(f.name)),pdfs=all.filter(f=>/\.pdf$/i.test(f.name));
+  if(!sheets.length&&!pdfs.length){toast('No PDFs or spreadsheets found there');return}
+  if(sheets.length){sheets.sort((a,b)=>b.lastModified-a.lastModified);await loadSheet(sheets[0]);
+    if(sheets.length>1){S.sheetNote=`Newest of ${sheets.length} spreadsheets found (${sheets.slice(1,4).map(f=>f.name).join(', ')}${sheets.length>4?'…':''}). Drop another above to switch.`;renderSheetCtl()}}
+  const cnt=new Map();for(const f of pdfs){const k=fkey(f.name);cnt.set(k,(cnt.get(k)||0)+1)}const dup=[...cnt.values()].filter(n=>n>1).length;
+  S.pdfNote=dup?`${dup} file name${dup>1?'s appear':' appears'} more than once in subfolders; only one copy of each is checked.`:'';
+  if(pdfs.length)await loadPdfs(pdfs);else renderPdfStatus()}
+wireDrop($('dropSheet'),$('inSheet'),loadSheet,false);wireDrop($('dropPdf'),$('inPdf'),loadMixed,true);
+$('btnFolder').onclick=()=>$('inFolder').click();$('inFolder').addEventListener('change',e=>{const fl=[...e.target.files];e.target.value='';loadMixed(fl)});
 $('btnStop').onclick=()=>{Q.stop=true;$('btnStop').hidden=true};
-$('btnClearPdf').onclick=()=>{if(Q.running){toast('Stop the reading first');return}endSample();S.docs.clear();S.loose.clear();S.file=null;run();renderAll()};
+$('btnClearPdf').onclick=()=>{if(Q.running){toast('Stop the reading first');return}endSample();S.pdfNote='';S.docs.clear();S.loose.clear();S.file=null;run();renderAll()};
 $('selSheet').onchange=e=>{if(S.wb)useSheet(e.target.value)};
 $('inHdr').onchange=()=>{if(S.wb)useSheet(S.sheet.sheetName)};
 $('selFile').onchange=e=>{S.cfg.fileCol=+e.target.value;run();saveCfg();renderAll()};

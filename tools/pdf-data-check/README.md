@@ -3,7 +3,7 @@
 A single-page tool that checks a batch of PDFs against a spreadsheet.
 
 1. **Spreadsheet** (.xlsx, .xls, .csv, .ods): one row per document, with a column holding the PDF's file name (the `.pdf` extension is optional; case, spaces and punctuation in names are forgiven).
-2. **PDFs**: drop the files or choose a folder. Hundreds at a time are fine: they are read in parallel background workers (3 or so), with progress, time left and a Stop button. Tested at 300 PDFs / 1,290 pages in about 4 seconds.
+2. **PDFs**: drop the files, or **choose (or drag in) one folder** that holds the PDFs and the spreadsheet: subfolders are searched, the spreadsheet is picked up automatically (the newest one if there are several; Excel `~$` lock files and earlier reports are skipped), and duplicate PDF names across subfolders are flagged. Hundreds at a time are fine: they are read in parallel background workers (3 or so), with progress, time left and a Stop button. Tested at 300 PDFs / 1,290 pages in about 4 seconds.
 3. **Data points**: tick the columns to look for in each PDF and pick how each is matched:
    - *Auto*: decides per cell (dates, numbers, else text)
    - *Text*: ignores case, accents and punctuation; reports "partly found" when most words are there
