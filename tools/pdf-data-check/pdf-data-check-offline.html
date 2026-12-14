@@ -70,7 +70,8 @@ td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .mx .h{writing-mode:vertical-rl;transform:rotate(180deg);font-size:13px;font-weight:600;max-height:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;justify-self:center;padding-bottom:4px}
 .mx .fn{font:600 14px Manrope,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:none;border:0;text-align:left;color:var(--ink);cursor:pointer;padding:0 10px 0 0;height:26px;max-width:260px}
 .mx .fn:hover{text-decoration:underline}
-.mx .st{font-size:13px;padding-left:10px;white-space:nowrap;height:26px;line-height:26px}
+.mx .st{font-size:13px;padding-left:10px;white-space:nowrap;height:26px;line-height:26px;display:flex;align-items:center;gap:8px}
+.why{color:var(--ink);font-size:13px;max-width:520px;overflow:hidden;text-overflow:ellipsis}
 .c{width:26px;height:26px;border-radius:5px;border:0;padding:0;cursor:pointer;color:#fff;font:800 14px/26px Manrope,system-ui,sans-serif;text-align:center}
 .c.match,.k.match{background:var(--ok)}
 .c.partial,.k.partial{background:var(--part)}
@@ -179,7 +180,7 @@ td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
   <div class="mxbox">
     <div class="mxscroll"><div class="mx" id="mx"></div></div>
     <div class="legend">
-      <span><i class="k match"></i>Found</span><span><i class="k partial"></i>Partly found</span><span><i class="k miss"></i>Not found</span><span><i class="k blank"></i>Blank in sheet</span><span><i class="k nofile"></i>No PDF / no text</span>
+      <span><i class="k match"></i><b id="lgM" style="font-weight:400">Found</b></span><span><i class="k partial"></i>Partly found</span><span><i class="k miss"></i><b id="lgX" style="font-weight:400">Not found</b></span><span><i class="k blank"></i>Blank in sheet</span><span><i class="k nofile"></i>No PDF / no text</span>
       <label style="display:inline-flex;align-items:center;gap:6px;color:var(--ink);font-weight:600;cursor:pointer"><input type="checkbox" id="cbProb" checked style="width:18px;height:18px;accent-color:var(--ink)">Problems first</label><span>Click a file or a box for its detail.</span>
     </div>
   </div>
@@ -193,7 +194,7 @@ td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
         <input type="search" id="q" placeholder="Search files, values" aria-label="Search">
       </div>
     </div>
-    <div class="tbl"><table class="stack"><thead><tr><th>File</th><th>Data point</th><th>Sheet value</th><th>Result</th><th>Page</th><th>Evidence in PDF</th></tr></thead><tbody id="tbDet"></tbody></table></div>
+    <div class="tbl"><table class="stack"><thead><tr><th>File</th><th>Check</th><th>Sheet says</th><th>Result</th><th>What’s wrong</th><th>Page</th><th>Found in PDF</th></tr></thead><tbody id="tbDet"></tbody></table></div>
     <p class="status" id="detNote" style="margin-top:8px"></p>
     <div class="extra" id="extra"></div>
   </div>
@@ -274,6 +275,12 @@ const $=id=>document.getElementById(id);
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LBL={match:'Found',partial:'Partly found',miss:'Not found',blank:'Blank in sheet',nofile:'PDF missing',notext:'No text in PDF',error:'Could not read PDF'};
 const FST={pass:'All found',review:'Check',fail:'Not found',nofile:'PDF missing',notext:'No text',error:'Unreadable'};
+const LBL0={...LBL},FST0={...FST};
+function setLabels(proof){Object.assign(LBL,LBL0,proof?{match:'Correct',miss:'Doesn\u2019t match',nofile:'Proof missing'}:{});Object.assign(FST,FST0,proof?{pass:'All correct',fail:'Doesn\u2019t match',review:'Check',nofile:'Proof missing'}:{})}
+const RANK={error:0,notext:0,fail:1,review:2,nofile:3,pass:4};
+function whyOf(f){if(f.status==='nofile')return[S.sheet&&S.sheet.proof?'No proof PDF for this file name in the folder.':'No PDF with this file name was added.'];
+  if(f.status==='notext')return['The PDF has no readable text (probably a scan).'];if(f.status==='error')return[f.doc.error];
+  return f.checks.filter(c=>c.st==='miss'||c.st==='partial').map(c=>`${c.pt.name}: ${c.note||(c.st==='miss'?`“${c.ex.shown}” not found in the PDF.`:'only partly found.')}`)}
 const ISSUE=new Set(['partial','miss','nofile','notext','error']);
 const MODES=[['auto','Auto'],['text','Text'],['number','Number'],['date','Date'],['exact','Exact text'],['ignore','Don’t check']];
 const S={wb:null,sheetFile:'',sheet:null,cfg:null,docs:new Map(),loose:new Map(),byNo:new Map(),res:null,filter:'issues',q:'',file:null,sample:false,busy:false};
@@ -393,14 +400,14 @@ function buildProof(wb,loc){const ws=wb.Sheets[loc.name],R=XLSX.utils.decode_ran
   const sh={sheetName:loc.name,proof:true,cols,headers:['SWA FILE NAME','File name on proof','UID on proof','Size on proof (in)','Substrate','Country','QTY','PDF file name'],
     pmodes:[null,'pf_name','pf_uid','pf_size','pf_sub','pf_country','pf_qty','pf_disk'],rows};return sh}
 const pev=t=>t!=null&&t!==''?{pre:'',hit:String(t),post:''}:undefined;
-function diffAt(a,b){let i=0;while(i<a.length&&i<b.length&&a[i].toLowerCase()===b[i].toLowerCase())i++;return`proof “…${a.slice(Math.max(0,i-10),i+14)}…”, sheet “…${b.slice(Math.max(0,i-10),i+14)}…”`}
+function diffAt(a,b){let i=0;while(i<a.length&&i<b.length&&a[i].toLowerCase()===b[i].toLowerCase())i++;return`the proof has “…${a.slice(Math.max(0,i-10),i+14)}…” where the sheet has “…${b.slice(Math.max(0,i-10),i+14)}…”.`}
 function checkProof(doc,mode,want){const pf=doc.pf||{};
   const cmp=(what,box,line,eq)=>{const got=box||line;if(!got)return{st:'miss',note:`Couldn't find the ${what} on the proof.`};
     if(!eq(got,want))return{st:'miss',ev:pev(got),note:`Proof shows ${what} “${got}”; the sheet says “${want}”.`};
     if(box&&line&&!eq(line,want))return{st:'partial',ev:pev(got),note:`The info box is right, but the file name line says “${line}”.`};return{st:'match',ev:pev(got)}};
   if(mode==='pf_name'){if(!pf.fileName)return{st:'miss',note:"No “File Name :” line found. Is this a proof sheet?"};
     if(lc(pf.fileName)===lc(want))return{st:'match',ev:pev(pf.fileName)};if(nopdf(pf.fileName)===nopdf(want))return{st:'match',ev:pev(pf.fileName),note:'Matches apart from the .pdf ending.'};
-    return{st:'miss',ev:pev(pf.fileName),note:'Differs: '+diffAt(pf.fileName,want)}}
+    return{st:'miss',ev:pev(pf.fileName),note:diffAt(pf.fileName,want).replace(/^t/,'T')}}
   if(mode==='pf_uid')return cmp('UID',pf.uid,'',(a,b)=>lc(a)===lc(b));
   if(mode==='pf_sub')return cmp('substrate',pf.substrate,pf.lineMat,(a,b)=>lc(a)===lc(b));
   if(mode==='pf_country')return cmp('country',pf.country,pf.lineCountry,(a,b)=>ctry(a)===ctry(b));
@@ -408,7 +415,7 @@ function checkProof(doc,mode,want){const pf=doc.pf||{};
   if(mode==='pf_size'){const m=SIZE_RE.exec(want);if(!m)return{st:'miss',note:'No size in the sheet for this column.'};const w=fnumN(m[1]),hh=fnumN(m[2]),ok=(x,y)=>Math.abs(x-y)<=0.011;
     if(!pf.size)return{st:'miss',note:"Couldn't find a W x H size on the proof."};const[a,b]=pf.size,mm=v=>Math.round(v*25.4);
     if(ok(a,w)&&ok(b,hh)){const ar=pf.arrows||[],bad=ar.filter(v=>!ok(v,w)&&!ok(v,hh));return bad.length?{st:'partial',ev:pev(pf.sizeTxt),note:`Size box is right, but a dimension arrow shows ${bad.join(' / ')} in.`}:{st:'match',ev:pev(pf.sizeTxt+' in'),note:`= ${mm(w)} x ${mm(hh)} mm`}}
-    if(ok(a,hh)&&ok(b,w))return{st:'miss',ev:pev(pf.sizeTxt),note:'Width and height are swapped on the proof.'};
+    if(ok(a,hh)&&ok(b,w))return{st:'miss',ev:pev(pf.sizeTxt),note:`Width and height are swapped: the proof shows ${pf.sizeTxt} in, the sheet is ${w.toFixed(2)} x ${hh.toFixed(2)} in.`};
     return{st:'miss',ev:pev(pf.sizeTxt),note:`Proof shows ${pf.sizeTxt} in (${mm(a)} x ${mm(b)} mm); the sheet is ${w.toFixed(2)} x ${hh.toFixed(2)} in (${mm(w)} x ${mm(hh)} mm).`}}
   if(mode==='pf_disk'){const d=loose(lc(doc.name).replace(/\.pdf$/,'')),wv=loose(nopdf(want));return d.includes(wv)?{st:'match',ev:pev(doc.name)}:{st:'miss',ev:pev(doc.name),note:'The PDF’s file name does not contain the SWA FILE NAME.'}}
   return{st:'miss'}}
@@ -447,15 +454,15 @@ function renderReport(){const r=S.res;$('sampleNote').hidden=!S.sample;const exp
   const rate=checked?Math.round(t.match/checked*1000)/10:0;
   if(nDocs||S.busy){$('headline').textContent=!r.pts.length?'Tick at least one data point to check':`${pass} of ${F.length} files match every data point`}
   const issues=F.filter(f=>f.status!=='pass').length;
-  $('subline').textContent=nDocs?[issues?`${issues} file${issues>1?'s':''} to look at`:'Nothing to follow up',t.miss?`${t.miss} value${t.miss>1?'s':''} not found`:'',t.partial?`${t.partial} partly found`:'',F.length-found?`${F.length-found} PDF${F.length-found>1?'s':''} missing`:'',r.extra.length?`${r.extra.length} PDF${r.extra.length>1?'s':''} not in the sheet`:''].filter(Boolean).join(' · '):'';
-  $('figs').innerHTML=nDocs?fig(rate+'%',`of ${checked} checks found in the PDFs`,'fig1')+fig(`${found}/${F.length}`,'rows with a matching PDF')+fig(t.miss,'values not found')+fig(t.partial,'partly found')+fig(F.length-found,'PDFs missing')+fig(r.extra.length,'PDFs not in the sheet'):'';
+  $('subline').textContent=nDocs?[issues?`${issues} file${issues>1?'s':''} to look at`:'Nothing to follow up',t.miss?(S.sheet.proof?`${t.miss} mismatch${t.miss>1?'es':''}`:`${t.miss} value${t.miss>1?'s':''} not found`):'',t.partial?`${t.partial} partly found`:'',F.length-found?`${F.length-found} PDF${F.length-found>1?'s':''} missing`:'',r.extra.length?`${r.extra.length} PDF${r.extra.length>1?'s':''} not in the sheet`:''].filter(Boolean).join(' · '):'';
+  $('figs').innerHTML=nDocs?(S.sheet.proof?fig(rate+'%',`of ${checked} checks correct`,'fig1')+fig(`${found}/${F.length}`,'proofs found')+fig(t.miss,'mismatches to fix')+fig(t.partial,'to look at')+fig(F.length-found,'proofs missing'):fig(rate+'%',`of ${checked} checks found in the PDFs`,'fig1')+fig(`${found}/${F.length}`,'rows with a matching PDF')+fig(t.miss,'values not found')+fig(t.partial,'partly found')+fig(F.length-found,'PDFs missing'))+fig(r.extra.length,'PDFs not in the sheet'):'';
   renderMatrix();renderDetail()}
-function renderMatrix(){const r=S.res,mx=$('mx');if(!r||!S.docs.size||!r.pts.length){mx.innerHTML='';mx.style.gridTemplateColumns='';return}
+function renderMatrix(){const r=S.res,mx=$('mx');$('lgM').textContent=LBL.match;$('lgX').textContent=LBL.miss;if(!r||!S.docs.size||!r.pts.length){mx.innerHTML='';mx.style.gridTemplateColumns='';return}
   mx.style.gridTemplateColumns=`minmax(120px,260px) repeat(${r.pts.length},26px) max-content`;
   const glyph={match:'✓',partial:'!',miss:'×',blank:'',nofile:'',notext:'',error:''};
   let html='<div></div>'+r.pts.map(p=>`<div class="h" title="${h(p.name)}">${h(p.name)}</div>`).join('')+'<div></div>';
-  const RK={error:0,notext:0,fail:1,review:2,nofile:3,pass:4};const ord=r.files.map((f,i)=>i);if($('cbProb').checked)ord.sort((x,y)=>RK[r.files[x].status]-RK[r.files[y].status]||x-y);
-  ord.forEach(fi=>{const f=r.files[fi];html+=`<button class="fn" type="button" data-f="${fi}" title="${h(f.name)} (${h(f.lbl||'row '+f.row)})">${h(f.name)}</button>`+f.checks.map((c,ci)=>`<button class="c ${c.st}" type="button" data-f="${fi}" title="${h(f.name)} · ${h(c.pt.name)}: ${LBL[c.st]}" aria-label="${h(f.name)}, ${h(c.pt.name)}: ${LBL[c.st]}">${glyph[c.st]}</button>`).join('')+`<div class="st"><span class="pill p-${{pass:'match',review:'partial',fail:'miss'}[f.status]||f.status}">${FST[f.status]}</span></div>`});
+  const RK=RANK;const ord=r.files.map((f,i)=>i);if($('cbProb').checked)ord.sort((x,y)=>RK[r.files[x].status]-RK[r.files[y].status]||x-y);
+  ord.forEach(fi=>{const f=r.files[fi];html+=`<button class="fn" type="button" data-f="${fi}" title="${h(f.name)} (${h(f.lbl||'row '+f.row)})">${h(f.name)}</button>`+f.checks.map((c,ci)=>`<button class="c ${c.st}" type="button" data-f="${fi}" title="${h(f.name)} · ${h(c.pt.name)}: ${LBL[c.st]}" aria-label="${h(f.name)}, ${h(c.pt.name)}: ${LBL[c.st]}">${glyph[c.st]}</button>`).join('')+`<div class="st"><span class="pill p-${{pass:'match',review:'partial',fail:'miss'}[f.status]||f.status}">${FST[f.status]}</span>${f.status!=='pass'?`<span class="why" title="${h(whyOf(f).join(' \n'))}">${h(whyOf(f).join(' · '))}</span>`:''}</div>`});
   mx.innerHTML=html}
 function detRows(){const r=S.res;if(!r)return[];const rows=[];for(const f of r.files){if(S.file!=null&&f!==r.files[S.file])continue;
   if(['nofile','notext','error'].includes(f.status)){rows.push({f,c:{st:f.status,pt:{name:'(whole file)'},ex:{shown:''},note:f.status==='nofile'?'No PDF with this file name was added.':f.status==='notext'?'The PDF has no text layer; it is probably a scan. Run OCR and add it again.':f.doc.error}});continue}
@@ -465,9 +472,9 @@ function detRows(){const r=S.res;if(!r)return[];const rows=[];for(const f of r.f
 function renderDetail(){const rows=detRows(),tb=$('tbDet'),max=400;
   $('chipBox').innerHTML=S.file!=null&&S.res?`<span class="chip">${h(S.res.files[S.file].name)}<button type="button" id="chipX" aria-label="Show all files">×</button></span>`:'';
   $('fIssues').setAttribute('aria-pressed',S.filter==='issues');$('fAll').setAttribute('aria-pressed',S.filter==='all');
-  if(!rows.length){tb.innerHTML=`<tr><td colspan="6" class="empty">${!S.res||!S.docs.size?'Results appear here once the spreadsheet and PDFs are in.':S.filter==='issues'&&S.file==null?'No issues: every ticked value was found.':'No checks match this search.'}</td></tr>`}
+  if(!rows.length){tb.innerHTML=`<tr><td colspan="7" class="empty">${!S.res||!S.docs.size?'Results appear here once the spreadsheet and PDFs are in.':S.filter==='issues'&&S.file==null?'No issues: every ticked value was found.':'No checks match this search.'}</td></tr>`}
   else tb.innerHTML=rows.slice(0,max).map(({f,c})=>{const ev=c.ev?`${h(c.ev.pre)}<mark>${h(c.ev.hit)}</mark>${h(c.ev.post)}`:'';
-    return `<tr><td class="val">${h(f.name)}<span class="note">${h(f.lbl||'Row '+f.row)}</span></td><td>${h(c.pt.name)}</td><td class="val">${h(c.ex.shown)}</td><td><span class="pill p-${c.st}">${LBL[c.st]}</span></td><td class="nowrap">${c.page?'p. '+c.page:''}</td><td class="ev">${ev}${c.note?`<span class="note">${h(c.note)}</span>`:''}</td></tr>`}).join('');
+    return `<tr><td class="val">${h(f.name)}<span class="note">${h(f.lbl||'Row '+f.row)}</span></td><td>${h(c.pt.name)}</td><td class="val">${h(c.ex.shown)}</td><td><span class="pill p-${c.st}">${LBL[c.st]}</span></td><td class="val">${ISSUE.has(c.st)?h(c.note||(c.st==='miss'?'Not in the PDF.':'')):''}</td><td class="nowrap">${c.page?'p. '+c.page:''}</td><td class="ev">${ev}${!ISSUE.has(c.st)&&c.note?`<span class="note">${h(c.note)}</span>`:''}</td></tr>`}).join('');
   const r=S.res;$('detNote').textContent=rows.length>max?`Showing the first ${max} of ${rows.length} rows. Search to narrow it, or download the report for all of them.`:'';
   let ex='';if(r&&r.extra.length)ex+=`<b>PDFs not named in the sheet (${r.extra.length})</b><ul>${r.extra.map(d=>`<li>${h(d.name)}</li>`).join('')}</ul>`;
   if(r&&r.dups.length)ex+=`<p class="warn" style="margin-top:10px">File names listed more than once in the sheet: ${r.dups.map(h).join(', ')}. Each row is checked against the same PDF.</p>`;
@@ -493,7 +500,7 @@ function useSheet(name){const pl=S.proofLoc&&S.proofLoc.name===name;let sh;
   S.sheet=sh;$('inHdr').disabled=!!pl;$('selFile').disabled=!!pl;
   const saved=store.get(cfgKey());const cols=sh.headers.map((_,i)=>saved&&saved.cols&&saved.cols[i]?saved.cols[i]:{on:true,mode:pl?sh.pmodes[i]||'ignore':'auto'});
   if(pl)cols.forEach((c,i)=>{if(c.mode!=='ignore')c.mode=sh.pmodes[i]||'ignore'});
-  S.cfg={fileCol:pl?0:saved&&saved.fileCol<sh.headers.length?saved.fileCol:guessFileCol(sh),cols};run();renderAll()}
+  setLabels(pl);S.cfg={fileCol:pl?0:saved&&saved.fileCol<sh.headers.length?saved.fileCol:guessFileCol(sh),cols};run();renderAll()}
 function saveCfg(){if(S.sheet&&!S.sample)store.put(cfgKey(),S.cfg)}
 function endSample(){if(!S.sample)return;S.sample=false;S.sheet=null;S.wb=null;S.cfg=null;S.docs.clear();S.loose.clear();S.byNo.clear();S.file=null}
 async function loadSheet(file){if(!file)return;if(typeof XLSX==='undefined'){toast('The spreadsheet reader has not loaded yet');return}
@@ -540,10 +547,11 @@ async function loadPdfs(list){const files=[...list].filter(f=>/\.pdf$/i.test(f.n
 
 /* ---------- export ---------- */
 const today=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
-function detailAoa(){const out=[['File name','Sheet row / column','Data point','Sheet value','Matched as','Result','Page','Evidence in PDF','Note']];
-  for(const f of S.res.files){if(['nofile','notext','error'].includes(f.status)){out.push([f.name,f.lbl||f.row,'(whole file)','','',LBL[f.status],'','',f.status==='error'?f.doc.error:'']);continue}
-    for(const c of f.checks)out.push([f.name,f.lbl||f.row,c.pt.name,c.ex.shown,c.ex.kind==='blank'?'':c.ex.kind,LBL[c.st],c.page||'',c.ev?(c.ev.pre+c.ev.hit+c.ev.post):'',c.note||''])}return out}
-function summaryAoa(){return[['File name','Sheet row / column','PDF found','Pages','Status','Found','Partly found','Not found','Blank in sheet']].concat(S.res.files.map(f=>[f.name,f.lbl||f.row,f.doc?'Yes':'No',f.doc?f.doc.pages.length:'',FST[f.status],f.n.match,f.n.partial,f.n.miss,f.n.blank]))}
+function byRank(){return S.res.files.map((f,i)=>[f,i]).sort((a,b)=>RANK[a[0].status]-RANK[b[0].status]||a[1]-b[1]).map(x=>x[0])}
+function detailAoa(){const out=[['File name','Sheet row / column','Check','Sheet says','Result','What\u2019s wrong','Page','Found in PDF','Matched as']];
+  for(const f of byRank()){if(['nofile','notext','error'].includes(f.status)){out.push([f.name,f.lbl||f.row,'(whole file)','',LBL[f.status],whyOf(f)[0],'','','']);continue}
+    for(const c of [...f.checks].sort((a,b)=>ISSUE.has(b.st)-ISSUE.has(a.st)))out.push([f.name,f.lbl||f.row,c.pt.name,c.ex.shown,LBL[c.st],ISSUE.has(c.st)?(c.note||'Not in the PDF.'):'',c.page||'',(c.ev?(c.ev.pre+c.ev.hit+c.ev.post):'')+(!ISSUE.has(c.st)&&c.note?` (${c.note})`:''),c.ex.kind==='blank'?'':c.ex.kind])}return out}
+function summaryAoa(){return[['File name','Sheet row / column','Status','Checks passed','What\u2019s wrong','PDF found']].concat(byRank().map(f=>{const n=f.checks.filter(c=>c.st!=='blank').length;return[f.name,f.lbl||f.row,FST[f.status],f.doc&&!f.doc.error&&!f.doc.notext?`${f.n.match} of ${n}`:'',f.status==='pass'?'':whyOf(f).join(' | '),f.doc?'Yes':'No']}))}
 let dlP=null;try{dlP=window.claude&&window.claude.use?window.claude.use('downloads'):null}catch(e){dlP=null}
 async function saveFile(name,data,mime){let dl=null;try{dl=dlP?await dlP:null}catch(e){dl=null}
   if(dl){try{await dl.save({filename:name,data});toast('Saved '+name)}catch(e){toast(e&&e.code==='declined'?'Download cancelled':'Could not save the file'+(e&&e.message?': '+e.message:''))}return}
@@ -551,7 +559,7 @@ async function saveFile(name,data,mime){let dl=null;try{dl=dlP?await dlP:null}ca
 const csvOf=aoa=>aoa.map(r=>r.map(v=>{v=String(v??'');return/[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
 $('btnXlsx').onclick=()=>{if(!S.res)return;const wb=XLSX.utils.book_new(),s=set();
   const add=(aoa,name,w)=>{const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=w.map(x=>({wch:x}));ws['!autofilter']={ref:ws['!ref']};XLSX.utils.book_append_sheet(wb,ws,name)};
-  add(summaryAoa(),'Summary',[34,10,10,8,14,8,12,10,14]);add(detailAoa(),'Detail',[34,10,24,26,10,16,7,80,40]);
+  add(summaryAoa(),'Summary',[60,16,16,14,90,10]);add(detailAoa(),'Detail',[60,16,22,40,16,70,7,60,10]);
   add([['File name','Pages']].concat(S.res.extra.map(d=>[d.name,d.pages.length])),'PDFs not in sheet',[40,8]);
   const t=S.res.tot;add([['Report date',today()],['Spreadsheet',S.sheetFile],['Sheet',S.sheet.sheetName],['File name column',S.sheet.headers[S.cfg.fileCol]],['Data points',S.res.pts.map(p=>p.name+' ('+p.mode+')').join(', ')],['Number format',s.num==='eu'?'1.234,56':'1,234.56'],['Date order',s.dord==='mdy'?'Month first':'Day first'],['Tolerance',s.tol],['Files in sheet',S.res.files.length],['PDFs read',S.docs.size],['Values found',t.match],['Partly found',t.partial],['Not found',t.miss]],'About',[20,60]);
   saveFile(`pdf-data-check-${today()}.xlsx`,XLSX.write(wb,{type:'array',bookType:'xlsx'}),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')};
@@ -607,7 +615,7 @@ const sv=store.get('pdfcheck:set');if(sv){$('selNum').value=sv.num||'en';$('selD
   'INV-24025.pdf':['Brightwell and Company Ltd\nInvoice INV-24025\n18th November 2026\nOrder PO 55162\nWindow cleaning, November 512.75\nVAT 102.55\nTotal 615.30'],
   'CN-0091.pdf':['Harbour Print Ltd\nCREDIT NOTE CN-0091\nAgainst invoice INV-23880\nCredit 120.00']};
  for(const[n,p]of Object.entries(docs)){const d=prepDoc(n,p),k=fkey(n);S.docs.set(k,d);S.loose.set(loose(k),d)}
- S.sample=true;run();renderAll()}
+ S.sample=true;setLabels(false);run();renderAll()}
 }
 </script>
 </body>
