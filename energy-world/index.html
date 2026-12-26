@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>World energy in 3D</title>
+<meta name="claude:search" content="An immersive full-screen 3D explorer of how the world's energy is produced and where it comes from. Spin a night-side Earth lit by thousands of real power plants, pick a country or source, then dive inside nine animated cutaway power stations: solar, wind, hydro, nuclear, coal, gas, oil, geothermal and bioenergy. Dark, cinematic, science-fiction look; like an interactive globe crossed with a museum exhibit.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wdth,wght@75..125,300..700&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#eef4f8;--dim:#a9b8c6;--bg:#01030a;--line:rgba(170,210,240,.22);--c:#8fe9ff;--glass:rgba(4,10,20,.72)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.5 Saira,"Segoe UI",system-ui,sans-serif}
+#view,#ui-catch{position:fixed;inset:0;width:100%;height:100%;display:block}#ui-catch{cursor:grab;touch-action:none}#ui-catch:active{cursor:grabbing!important}
+h1,h2,h3,p,ol,dl,dd{margin:0;padding:0}h1{font-size:clamp(28px,3vw,44px);line-height:1.05;font-weight:500;font-stretch:112%;text-wrap:balance}
+h2{font-size:32px;line-height:1.05;font-weight:500;font-stretch:112%}h3{font-size:14px;font-weight:500;color:var(--dim);margin-top:18px}
+button,select{font:inherit;color:inherit;background:none;border:0;cursor:pointer}:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.dimmer{color:var(--dim);font-size:14px}
+.bar{position:fixed;top:0;right:0;display:flex;gap:4px;padding:16px 20px;z-index:4}.bar button{text-shadow:0 0 6px #000,0 1px 2px #000;min-height:44px;padding:0 12px;font-size:14px;color:var(--dim)}.bar button:hover,.bar [aria-pressed=true]{color:#fff}
+#head{position:fixed;left:28px;top:26px;width:min(390px,31vw);z-index:3;pointer-events:none}body::before{content:'';position:fixed;inset:0 auto 0 0;width:min(620px,52vw);background:linear-gradient(90deg,rgba(1,3,10,.86) 30%,transparent);z-index:1;pointer-events:none}[data-view=dive]::before{display:none}
+#head>*{pointer-events:auto}
+#big{font-size:30px;font-weight:300;font-stretch:120%;line-height:1.1;margin-top:20px;font-variant-numeric:tabular-nums}#sub{color:var(--dim);margin-top:4px;font-size:15px}
+#mode{display:inline-flex;margin-top:18px;border:1px solid var(--line);background:var(--glass)}#mode button{min-height:44px;padding:0 16px;font-size:14px;color:var(--dim)}#mode [aria-pressed=true]{background:#eef4f8;color:#04101c}
+#time{display:flex;align-items:center;gap:12px;margin-top:14px;font-size:15px;font-variant-numeric:tabular-nums}#play{min-width:58px;min-height:44px;border:1px solid var(--line);font-size:14px}#play:hover{border-color:#fff}
+input[type=range]{appearance:none;-webkit-appearance:none;flex:1;height:44px;background:none;margin:0;cursor:pointer}input::-webkit-slider-runnable-track{height:2px;background:var(--dim)}input::-moz-range-track{height:2px;background:var(--dim)}input::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:26px;margin-top:-12px;background:#fff}input::-moz-range-thumb{width:10px;height:26px;border:0;border-radius:0;background:#fff}
+#country{margin-top:10px;width:100%;max-width:280px;height:44px;padding:0 10px;border:1px solid var(--line);background:#050c18;font-size:16px}
+#card,#dive{position:fixed;z-index:3;background:var(--glass);border:1px solid var(--line);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#54687c transparent}
+#card{right:24px;top:76px;width:330px;max-height:calc(100% - 200px);padding:22px}#card h2{padding-right:52px}#card h2+p{margin-top:10px;font-size:15px}#card .num{font-size:28px;font-weight:300;font-stretch:118%;line-height:1.2}
+#close{position:absolute;right:8px;top:12px;width:44px;height:44px;font-size:24px;line-height:1;color:var(--dim)}#close:hover{color:#fff}
+.go,#tour{display:block;width:100%;min-height:48px;margin-top:16px;background:var(--c);color:#04080f;font-weight:600;font-size:16px}.go:hover,#tour:hover{background:#fff}
+.bars{margin-top:10px;display:grid;gap:8px;font-size:14px}.bars div{display:grid;grid-template-columns:1fr auto;gap:2px 10px}.bars b{font-weight:500;font-variant-numeric:tabular-nums}.bars i{grid-column:1/-1;height:4px;background:linear-gradient(90deg,var(--c) var(--w),rgba(170,210,240,.14) var(--w))}.bars+.dimmer{margin-top:14px}
+#dive{left:24px;top:20px;bottom:116px;width:360px;padding:10px 22px 22px}#back{min-height:44px;font-size:14px;color:var(--dim);margin-left:-2px}#back:hover{color:#fff}
+#d-name{font-size:42px;color:#fff;margin-top:4px}#d-line{margin-top:8px}
+#steps{list-style:none;margin-top:16px;border-top:1px solid var(--line)}#steps li{border-bottom:1px solid var(--line)}#steps button{width:100%;min-height:46px;text-align:left;font-weight:500;color:var(--dim);padding:0}#steps button:hover,#steps .on button{color:#fff}#steps .on button{color:var(--c)}#steps p{display:none;font-size:15px;padding:0 0 14px}#steps .on p{display:block}
+#facts{margin-top:20px}#facts dl{display:grid;gap:10px}#facts dt{color:var(--dim);font-size:14px}#facts dd{font-size:20px;font-stretch:108%;line-height:1.25}#facts svg{width:100%;height:60px;display:block;margin-top:16px}.cap{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin-top:4px}
+#dock{position:fixed;left:0;right:0;bottom:0;z-index:4;display:flex;padding:0 16px 10px;background:linear-gradient(transparent,rgba(1,3,10,.88) 45%);overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity}
+#dock button{flex:1 0 92px;position:relative;display:grid;align-content:end;text-align:left;height:92px;padding:0 8px 8px 12px;scroll-snap-align:center;color:var(--dim)}#dock i{position:absolute;left:12px;right:8px;bottom:60px;height:calc(2px + 26px*min(1,var(--h)));background:var(--c);opacity:.75;transition:height .25s}#dock span{font-size:14px;line-height:1.3}#dock b{font-size:18px;font-weight:400;font-stretch:112%;line-height:1.2;color:var(--ink);font-variant-numeric:tabular-nums}
+#dock button:hover,#dock [aria-pressed=true]{color:#fff}#dock button:hover i,#dock [aria-pressed=true] i{opacity:1}#dock [aria-pressed=true]{background:linear-gradient(transparent 30%,color-mix(in srgb,var(--c) 26%,transparent))}
+#labels{position:fixed;inset:0;pointer-events:none;z-index:2;overflow:hidden}#labels button{position:absolute;left:0;top:0;pointer-events:auto;white-space:nowrap;text-shadow:0 0 8px #000,0 1px 3px #000;padding:4px 6px}
+.rl{display:grid;text-align:center;line-height:1.15}.rl b{font-size:21px;font-weight:400;font-stretch:118%}.rl span{font-size:14px;color:var(--c)}
+.sl{display:flex;align-items:center;font-size:14px}.sl i{font-style:normal;flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(3,8,16,.78);border:1.5px solid var(--c);text-shadow:none}.sl span{display:none;padding:3px 10px;background:rgba(3,8,16,.78);margin-left:6px}.sl:hover span,.sl.on span{display:block}.sl.on i{background:var(--c);color:#04080f;font-weight:600}
+#tip{position:fixed;left:0;top:0;z-index:5;pointer-events:none;display:grid;max-width:240px;padding:8px 12px;background:rgba(3,8,16,.9);border:1px solid var(--line);font-size:14px;line-height:1.35}#tip b{font-weight:600}#tip span{color:var(--dim)}
+#boot{position:fixed;inset:0;z-index:9;display:grid;place-content:center;gap:16px;padding:24px;background:var(--bg);transition:opacity 1.2s;text-align:center}#boot div{height:2px;background:var(--line);width:min(340px,70vw);margin:auto}#bar{display:block;height:2px;background:#fff;transform:scaleX(0);transform-origin:left;transition:transform .2s}#boot p{color:var(--dim);max-width:46ch;margin:auto}.ready #boot{opacity:0;pointer-events:none}.bad div{display:none}
+dialog{background:#050c18;color:var(--ink);border:1px solid var(--line);max-width:640px;width:calc(100% - 32px);padding:28px;max-height:86%;font-size:15px}dialog::backdrop{background:rgba(0,2,8,.7)}dialog p{margin-top:12px}dialog a{color:#8fe9ff}#info-x{margin-top:18px;min-height:44px;padding:0 20px;background:#eef4f8;color:#04101c;font-weight:600}
+@media(max-height:760px){#head h1{font-size:28px}#big{margin-top:12px;font-size:26px}#mode{margin-top:12px}#time{margin-top:6px}}
+@media(max-width:1080px){#head{width:300px}#head h1{font-size:28px}}
+@media(max-width:860px){
+ body::before{inset:0 0 auto;width:auto;height:240px;background:linear-gradient(rgba(1,3,10,.86) 40%,transparent)}
+ .sl.on span{max-width:44vw;white-space:normal;text-align:left}
+ .bar{padding:6px 8px}.bar button{text-shadow:0 0 6px #000,0 1px 2px #000;padding:0 8px}#head{left:16px;right:16px;top:54px;width:auto}#head h1{font-size:28px}#big{font-size:22px;margin-top:8px;display:inline-block}#sub{font-size:14px;margin:0;max-width:44ch}#mode{margin-top:8px}#country{display:none}
+ #time{position:fixed;left:16px;right:16px;bottom:102px;margin:0}
+ #card,#dive{left:8px;right:8px;width:auto;top:auto;bottom:104px;max-height:43%;padding:14px 16px}#d-name{font-size:30px}#dive{padding-top:4px}[data-view=orbit]:has(#card:not([hidden])) :is(#sub,#mode,#time){display:none}
+ #dock{padding:0 4px 6px}#dock button{flex-basis:84px;padding-left:8px}#dock i{left:8px}.rl b{font-size:16px}.rl span{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+</head>
+<body data-view="orbit">
+<canvas id="view" aria-label="3D view of the Earth and its power plants"></canvas>
+<div id="ui-catch"></div>
+<div id="labels"></div>
+<nav class="bar" aria-label="Options"><button id="snd" aria-pressed="false">Sound off</button><button id="full">Full screen</button><button id="about">Sources</button></nav>
+<header id="head">
+  <h1>How the world makes its energy</h1>
+  <p id="big"></p><p id="sub"></p>
+  <div id="mode" role="group" aria-label="What to measure"><button data-m="power" aria-pressed="true">Electricity</button><button data-m="all" aria-pressed="false">All energy</button></div>
+  <div id="time"><button id="play" aria-label="Play years">Play</button><input id="year" type="range" min="1985" max="2025" value="2025" aria-label="Year"><output id="yr" for="year">2025</output></div>
+  <select id="country" aria-label="Fly to a country"><option value="">Fly to a country</option></select>
+</header>
+<aside id="card" aria-live="polite" hidden><button id="close" aria-label="Close">×</button><div id="card-body"></div></aside>
+<section id="dive" hidden>
+  <button id="back">Back to orbit</button>
+  <h2 id="d-name"></h2><p id="d-line"></p>
+  <button id="tour">Play the tour</button>
+  <ol id="steps"></ol><div id="facts"></div>
+</section>
+<nav id="dock" aria-label="Energy sources"></nav>
+<div id="tip" hidden></div>
+<dialog id="info" aria-labelledby="info-h">
+  <h2 id="info-h">Sources and limits</h2>
+  <p><b>Electricity by source, 1985 to 2025.</b> <a href="https://ourworldindata.org/grapher/electricity-prod-source-stacked">Our World in Data</a>, from <a href="https://ember-energy.org/latest-insights/global-electricity-review-2026/">Ember</a> and the Energy Institute. Each country shows its latest year, 2021 or later.</p>
+  <p><b>All energy, 2025.</b> Energy Institute, Statistical Review of World Energy 2026, as <a href="https://www.connaissancedesenergies.org/statistical-review-of-world-energy-2026">reported by Connaissance des Énergies</a>.</p>
+  <p><b>Lights on the globe.</b> 13,586 plants from the <a href="https://datasets.wri.org/dataset/globalpowerplantdatabase">Global Power Plant Database v1.3</a> (World Resources Institute, CC BY 4.0). It was last updated in 2021, so many newer solar and wind farms are missing. Small plants are left out. Beam height follows capacity.</p>
+  <p><b>Fuel routes.</b> Arcs join major exporters and buyers. They are schematic, not ship tracks, and do not show volume.</p>
+  <p><b>Carbon.</b> Median life-cycle figures from IPCC AR5 (2014), Annex III. Oil is from <a href="https://ourworldindata.org/safest-sources-of-energy">Our World in Data</a>.</p>
+  <p><b>Power stations.</b> Simplified models, not to scale, with colours added to show heat and flow.</p>
+  <p><b>Earth imagery.</b> NASA Blue Marble and Black Marble. Borders from Natural Earth.</p>
+  <button id="info-x">Close</button>
+</dialog>
+<div id="boot"><h2>Lighting up the planet</h2><div><span id="bar"></span></div><p>Loading 13,586 real power plants</p></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
