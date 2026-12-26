@@ -40,7 +40,7 @@ input[type=range]{appearance:none;-webkit-appearance:none;flex:1;height:44px;bac
 .rl{display:grid;text-align:center;line-height:1.15}.rl b{font-size:21px;font-weight:400;font-stretch:118%}.rl span{font-size:14px;color:var(--c)}
 .sl{display:flex;align-items:center;font-size:14px}.sl i{font-style:normal;flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(3,8,16,.78);border:1.5px solid var(--c);text-shadow:none}.sl span{display:none;padding:3px 10px;background:rgba(3,8,16,.78);margin-left:6px}.sl:hover span,.sl.on span{display:block}.sl.on i{background:var(--c);color:#04080f;font-weight:600}
 #tip{position:fixed;left:0;top:0;z-index:5;pointer-events:none;display:grid;max-width:240px;padding:8px 12px;background:rgba(3,8,16,.9);border:1px solid var(--line);font-size:14px;line-height:1.35}#tip b{font-weight:600}#tip span{color:var(--dim)}
-#boot{position:fixed;inset:0;z-index:9;display:grid;place-content:center;gap:16px;padding:24px;background:var(--bg);transition:opacity 1.2s;text-align:center}#boot div{height:2px;background:var(--line);width:min(340px,70vw);margin:auto}#bar{display:block;height:2px;background:#fff;transform:scaleX(0);transform-origin:left;transition:transform .2s}#boot p{color:var(--dim);max-width:46ch;margin:auto}.ready #boot{opacity:0;pointer-events:none}.bad div{display:none}
+#boot{visibility:visible;position:fixed;inset:0;z-index:9;display:grid;place-content:center;gap:16px;padding:24px;background:var(--bg);transition:opacity 1.2s,visibility 0s 1.2s;text-align:center}#boot div{height:2px;background:var(--line);width:min(340px,70vw);margin:auto}#bar{display:block;height:2px;background:#fff;transform:scaleX(0);transform-origin:left;transition:transform .2s}#boot p{color:var(--dim);max-width:46ch;margin:auto}.ready #boot{opacity:0;visibility:hidden;pointer-events:none}.bad div{display:none}
 dialog{background:#050c18;color:var(--ink);border:1px solid var(--line);max-width:640px;width:calc(100% - 32px);padding:28px;max-height:86%;font-size:15px}dialog::backdrop{background:rgba(0,2,8,.7)}dialog p{margin-top:12px}dialog a{color:#8fe9ff}#info-x{margin-top:18px;min-height:44px;padding:0 20px;background:#eef4f8;color:#04101c;font-weight:600}
 @media(max-height:760px){#head h1{font-size:28px}#big{margin-top:12px;font-size:26px}#mode{margin-top:12px}#time{margin-top:6px}}
 @media(max-width:1080px){#head{width:300px}#head h1{font-size:28px}}
@@ -54,7 +54,6 @@ dialog{background:#050c18;color:var(--ink);border:1px solid var(--line);max-widt
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
 </head>
 <body data-view="orbit">
 <canvas id="view" aria-label="3D view of the Earth and its power plants"></canvas>
@@ -89,6 +88,12 @@ dialog{background:#050c18;color:var(--ink);border:1px solid var(--line);max-widt
   <button id="info-x">Close</button>
 </dialog>
 <div id="boot"><h2>Lighting up the planet</h2><div><span id="bar"></span></div><p>Loading 13,586 real power plants</p></div>
+<script>
+// Say what went wrong instead of waiting forever.
+function bootFail(m){const b=document.getElementById('boot');document.body.classList.remove('ready');b.classList.add('bad');b.querySelector('h2').textContent='The globe could not start';b.querySelector('p').textContent=m}
+addEventListener('error',e=>{if(e.target.tagName!=='LINK'&&!document.body.classList.contains('ready')&&!document.querySelector('.bad'))bootFail(e.message?'Error: '+e.message:'A file did not load: '+(e.target.src||'unknown'))},true)
+addEventListener('unhandledrejection',e=>{if(!document.body.classList.contains('ready')&&!document.querySelector('.bad'))bootFail('Error: '+(e.reason&&e.reason.message||e.reason))})
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

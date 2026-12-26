@@ -1,10 +1,9 @@
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import * as THREE from './three/three.module.min.js';
+import { OrbitControls } from './three/OrbitControls.js';
+import { EffectComposer } from './three/EffectComposer.js';
+import { UnrealBloomPass } from './three/UnrealBloomPass.js';
+import { OutputPass } from './three/OutputPass.js';
+import { ShaderPass } from './three/ShaderPass.js';
 import { SOURCES, SOURCING } from './content.js';
 import { V, PX, clamp, lerp } from './kit.js';
 import { buildGlobe, decodeBorders, countryAt, ll, R } from './globe.js';
@@ -20,29 +19,32 @@ const src = id => SOURCES.find(s => s.id === id);
 const FILES = { night: 472965, borders: 735470, plants: 667533, day: 285921, relief: 83113, mix: 16849 }, got = {};
 async function grab(name, ext) {
   const r = await fetch(`data/${name}.${ext}`); if (!r.ok) throw new Error(`data/${name}.${ext}: ${r.status}`);
-  const rd = r.body.getReader(), parts = []; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got[name] = (got[name] || 0) + value.length; const a = Object.values(got).reduce((x, y) => x + y, 0), b = Object.values(FILES).reduce((x, y) => x + y, 0); $('#bar').style.transform = `scaleX(${Math.min(1, a / b)})`; }
-  return new Blob(parts);
+  if (!r.body?.getReader) return r.blob(); const rd = r.body.getReader(), parts = []; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got[name] = (got[name] || 0) + value.length; const a = Object.values(got).reduce((x, y) => x + y, 0), b = Object.values(FILES).reduce((x, y) => x + y, 0); $('#bar').style.transform = `scaleX(${Math.min(1, a / b)})`; }
+  return new Blob(parts, { type: { jpg: 'image/jpeg', json: 'application/json', csv: 'text/csv' }[ext] });
 }
-async function image(name, srgb) { const t = new THREE.Texture(await createImageBitmap(await grab(name, 'jpg'), { imageOrientation: 'flipY' })); t.flipY = false; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; return t; }
+async function image(name, srgb) { const b = await grab(name, 'jpg'), i = new Image(); i.src = URL.createObjectURL(b); await new Promise((ok, no) => { i.onload = ok; i.onerror = () => no(new Error(`data/${name}.jpg could not be decoded`)); }); const t = new THREE.Texture(i); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; return t; }
 function csv(s) { const out = []; for (const l of s.trim().split(/\r?\n/).slice(1)) { const c = []; let q = false, w = ''; for (const h of l) { if (h === '"') q = !q; else if (h === ',' && !q) { c.push(w); w = ''; } else w += h; } c.push(w); out.push({ lat: +c[0], lon: +c[1], mw: +c[2], f: +c[3], name: c[4], country: c[5] }); } return out; }
 
 let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: false, powerPreference: 'high-performance' }); } catch { fail('This experience draws in 3D with WebGL, which is switched off or missing in this browser. Try a current version of Chrome, Edge, Safari or Firefox.'); }
-function fail(m) { $('#boot p').textContent = m; $('#boot').classList.add('bad'); throw new Error(m); }
+function fail(m) { self.bootFail(m); throw new Error(m); }
 const [night, day, relief, mix, topo, plants] = await Promise.all([image('night', true), image('day', true), image('relief'), grab('mix', 'json').then(b => b.text()).then(JSON.parse), grab('borders', 'json').then(b => b.text()).then(JSON.parse), grab('plants', 'csv').then(b => b.text()).then(csv)]).catch(e => fail('The map data did not load. Check your connection and reload the page. (' + e.message + ')'));
 
 /* ---------- renderer ---------- */
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const cam = new THREE.PerspectiveCamera(42, 1, .1, 4000), ctl = new OrbitControls(cam, $('#ui-catch')); ctl.enableDamping = true; ctl.dampingFactor = .06; ctl.enablePan = false; ctl.rotateSpeed = .55; ctl.zoomSpeed = .6;
 const orbitScene = new THREE.Scene(); orbitScene.background = new THREE.Color('#01030a');
-const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })), rp = new RenderPass(orbitScene, cam), bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .6, .6, .85);
+const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 })), rp = { scene: orbitScene }, bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .6, .6, .85);
 const lens = new ShaderPass({ uniforms: { tDiffuse: { value: null }, b: { value: 0 }, w: { value: 0 }, t: { value: 0 } }, vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}`,
   fragmentShader: `uniform sampler2D tDiffuse;uniform float b,w,t;varying vec2 u;float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23))+t)*43758.5);}
     void main(){vec2 d=u-.5;float r=dot(d,d);vec3 c=vec3(0.);if(b>.002){float j=h(u*900.);for(int i=0;i<16;i++){float k=1.-b*(float(i)+j)/16.;c+=texture2D(tDiffuse,.5+d*k).rgb;}c/=16.;}
     else{float a=r*.005;c=vec3(texture2D(tDiffuse,u-d*a).r,texture2D(tDiffuse,u).g,texture2D(tDiffuse,u+d*a).b);}
     c*=1.-r*.75;c+=(h(u*1000.)-.5)*.022;c=mix(c,vec3(.8,.93,1.),w);gl_FragColor=vec4(c,1.);}` });
-comp.addPass(rp); comp.addPass(bloom); comp.addPass(new OutputPass()); comp.addPass(lens);
-let dpr = Math.min(devicePixelRatio || 1, 2), W = 1, H = 1; const off = { x: 0, y: 0, tx: 0, ty: 0 };
-function size() { W = innerWidth; H = innerHeight; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); comp.setPixelRatio(dpr); comp.setSize(W, H); cam.aspect = W / H; PX.value = H * dpr / (2 * Math.tan(cam.fov * Math.PI / 360)); frameUI(); }
+// The scene is drawn once with smoothed edges; the guard then drops any invalid pixel before the glow can spread it.
+const touch = matchMedia('(pointer: coarse)').matches, msaa = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: touch ? 2 : 4 });
+const guard = new ShaderPass({ uniforms: { s: { value: null } }, vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}`, fragmentShader: `uniform sampler2D s;varying vec2 u;void main(){vec3 c=texture2D(s,u).rgb;gl_FragColor=vec4(c.r>=0.&&c.r<=1e4?min(c.r,60.):0.,c.g>=0.&&c.g<=1e4?min(c.g,60.):0.,c.b>=0.&&c.b<=1e4?min(c.b,60.):0.,1.);}` }); guard.uniforms.s.value = msaa.texture;
+comp.addPass(guard); comp.addPass(bloom); comp.addPass(new OutputPass()); comp.addPass(lens);
+let dpr = Math.min(devicePixelRatio || 1, touch ? 1.6 : 2), W = 1, H = 1; const off = { x: 0, y: 0, tx: 0, ty: 0 };
+function size() { W = Math.max(1, innerWidth); H = Math.max(1, innerHeight); renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); comp.setPixelRatio(dpr); comp.setSize(W, H); msaa.setSize(Math.round(W * dpr), Math.round(H * dpr)); cam.aspect = W / H; PX.value = H * dpr / (2 * Math.tan(cam.fov * Math.PI / 360)); frameUI(); }
 const wide = () => W > 860, fit = () => cam.aspect < 1.25 ? Math.min(2.3, (1.25 / cam.aspect) ** .82) : 1;
 function frameUI() { const d = S.view === 'dive', card = !$('#card').hidden; off.tx = wide() ? (d ? -190 : card ? -W * .02 : -W * .07) : 0; off.ty = wide() ? (d ? 0 : 14) : d ? H * .2 : card ? H * .2 : 0; }
 
@@ -181,8 +183,9 @@ function frame(now) {
   cam.updateMatrixWorld();
   if (o) { hoverNow(); globe.update(clock.t, mdt, cam); const seen = []; globe.segs.forEach((s, i) => { w3.copy(s.mid).applyEuler(globe.ring.rotation); const l = ringLabels[i], c = cam.position, D = c.length(), f = w3.clone().sub(c), n = f.length(); f.divideScalar(n); const b = -c.dot(f), hid = D * D - b * b < R * R && b < n; const q = place(l, w3, hid || S.busy || (s.to ?? 1) < 1 || (s.share < .02 && !S.source) || D < 20); if (!l.hidden) { if ((wide() ? (q[0] < 440 && q[1] < 420) || (!$('#card').hidden && q[0] > W - 390) : q[1] < 230 || q[1] > H - 160) || seen.some(([x, y]) => Math.abs(x - q[0]) < 74 && Math.abs(y - q[1]) < 44)) l.hidden = true; else seen.push(q); } }); }
   else if (stage) { stage.update(clock.t, mdt); stage.steps.forEach((q, i) => stepLabels[i] && (() => { const [x, y] = place(stepLabels[i], q.at, S.busy); if (wide() ? x < 400 || y > H - 112 : y > H * .5) stepLabels[i].hidden = true; })()); }
-  lens.uniforms.t.value = now % 1000 / 1000; comp.render(dt); cam.position.copy(keep);
+  lens.uniforms.t.value = now % 1000 / 1000; renderer.setRenderTarget(msaa); renderer.clear(); renderer.render(rp.scene, cam); renderer.setRenderTarget(null); comp.render(dt); cam.position.copy(keep);
 }
+$('#view').addEventListener('webglcontextlost', e => { e.preventDefault(); self.bootFail('The graphics stopped, usually because the device ran low on memory. Close some tabs and reload the page.'); });
 addEventListener('resize', size); orbitCam(); cam.position.copy(ll(24, 62)).setLength(62); size(); off.x = off.tx; off.y = off.ty; refreshMix(); setView('orbit');
-requestAnimationFrame(t => { frame(t); document.body.classList.add('ready'); setTimeout(() => $('#boot').remove(), 1400); own = '~'; const h = location.hash.slice(1); if (h) follow(); else orbitTo(ll(20, 78), 36 * fit(), 3600); });
+requestAnimationFrame(t => { frame(t); document.body.classList.add('ready');  own = '~'; const h = location.hash.slice(1); if (h) follow(); else orbitTo(ll(20, 78), 36 * fit(), 3600); });
 self.energyWorld = { S, dive, ascend, goStep, cam, ctl, globe, renderer, get stage() { return stage; } };

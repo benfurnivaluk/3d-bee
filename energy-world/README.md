@@ -11,7 +11,7 @@ A full-screen, interactive 3D explorer of how the world's energy is produced and
 npx serve energy-world      # any static server works; opening the file directly does not
 ```
 
-`three` loads from jsDelivr, and the typeface from Google Fonts. `#solar` links to a source in orbit, `#inside-solar` to its power station.
+three.js r180 is included in `js/three` with its import paths made relative. Only the typeface loads from outside (Google Fonts). `#solar` links to a source in orbit, `#inside-solar` to its power station.
 
 ## Files
 

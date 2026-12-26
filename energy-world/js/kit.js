@@ -1,5 +1,5 @@
 // Shared building blocks: materials, skies, flows of particles, turbines, pylons.
-import * as THREE from 'three';
+import * as THREE from './three/three.module.min.js';
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -70,7 +70,7 @@ export const glass = (color = '#9fd8ff', k = 1, base = .035) => new THREE.Shader
   transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
   uniforms: { c: { value: new THREE.Color(color) }, k: { value: k }, b: { value: base } },
   vertexShader: `varying vec3 n,v;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;v=-p.xyz;gl_Position=projectionMatrix*p;}`,
-  fragmentShader: `uniform vec3 c;uniform float k,b;varying vec3 n,v;void main(){float f=1.-abs(dot(normalize(n),normalize(v)));gl_FragColor=vec4(c*(b+pow(f,3.)*.75)*k,1.);}`,
+  fragmentShader: `uniform vec3 c;uniform float k,b;varying vec3 n,v;void main(){float f=clamp(1.-abs(dot(normalize(n),normalize(v))),0.,1.);gl_FragColor=vec4(c*(b+pow(f,3.)*.75)*k,1.);}`,
 });
 
 /* ---------- geometry helpers ---------- */
@@ -99,7 +99,7 @@ export function struts(g, list, mat = M.dark) {
 const flowMat = () => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { s: { value: 1 }, px: PX },
   vertexShader: `attribute vec3 color;attribute float a;uniform float s,px;varying vec3 c;varying float o;void main(){c=color;o=a;vec4 p=modelViewMatrix*vec4(position,1.);gl_PointSize=min(s*px/-p.z,90.);gl_Position=projectionMatrix*p;}`,
-  fragmentShader: `varying vec3 c;varying float o;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;gl_FragColor=vec4(c*(pow(1.-d,2.)*1.6+smoothstep(.45,.0,d)),1.)*o;}`,
+  fragmentShader: `varying vec3 c;varying float o;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;gl_FragColor=vec4(c*((1.-d)*(1.-d)*1.6+(1.-smoothstep(.0,.45,d))),1.)*o;}`,
 });
 export const PX = { value: 900 }; // pixels per world unit at distance 1, set on resize
 export class Flow {
@@ -140,7 +140,7 @@ export function plume(g, [x, y, z], { n = 90, h = 30, r0 = 3, r1 = 12, drift = 1
       vec4 p=modelViewMatrix*vec4(cos(a)*R+d*l*l,h*l,sin(a)*R,1.);gl_PointSize=min(z*(.35+l)*px/-p.z,700.);gl_Position=projectionMatrix*p;}`,
     fragmentShader: `uniform vec3 c,c2;uniform float al,t;uniform sampler2D nz;varying float l;varying vec4 q;
       void main(){vec2 p=gl_PointCoord-.5;float d=length(p)*2.;float n=texture2D(nz,p*.45+q.xy+t*.012).r;
-      float a=smoothstep(1.,.0,d+(.62-n)*1.1)*al*smoothstep(0.,.08,l)*(1.-l);gl_FragColor=vec4(mix(c,c2,l)*(.55+n*.6),a);}`,
+      float a=(1.-smoothstep(.0,1.,d+(.62-n)*1.1))*al*smoothstep(0.,.08,l)*(1.-l);gl_FragColor=vec4(mix(c,c2,l)*(.55+n*.6),a);}`,
   })); m.position.set(x, y, z); m.frustumCulled = false; m.renderOrder = 3; g.add(m);
   return { update: t => { m.material.uniforms.t.value = t; } };
 }
@@ -247,10 +247,10 @@ export function sky(g, { top, horizon, sun = V(-.6, .16, -.8), sunColor = '#ffd9
     vertexShader: `varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `uniform vec3 a,b,s,sc;uniform float z,st,au,t;uniform sampler2D nz;varying vec3 d;
       float h(vec3 p){return fract(sin(dot(p,vec3(12.99,78.23,37.7)))*43758.5);}
-      void main(){vec3 v=normalize(d);float y=max(v.y,0.);vec3 c=mix(b,a,pow(y,.42));float m=max(dot(v,s),0.);
-      c+=sc*(pow(m,900./z)*7.+pow(m,40.)*.42+pow(m,6.)*.16);
+      void main(){vec3 v=normalize(d);float y=max(v.y,0.);vec3 c=mix(b,a,pow(max(y,1e-5),.42));float m=max(dot(v,s),0.);
+      c+=sc*(pow(max(m,1e-4),900./z)*7.+pow(m,40.)*.42+pow(m,6.)*.16);
       vec2 cu=v.xz/(y+.16);float cl=texture2D(nz,cu*.045+t*.0006).r*.6+texture2D(nz,cu*.13-t*.0009).r*.4;c+=mix(b,sc,.35)*smoothstep(.72,1.,cl)*smoothstep(.0,.2,y)*.35;
-      vec3 q=floor(v*260.);float r=h(q);vec3 f=fract(v*260.)-.5;c+=st*step(.9965,r)*smoothstep(.5,.0,length(f))*smoothstep(.03,.4,y)*(.6+.4*sin(t*2.+r*900.));
+      vec3 q=floor(v*260.);float r=h(q);vec3 f=fract(v*260.)-.5;c+=st*step(.9965,r)*(1.-smoothstep(.0,.5,length(f)))*smoothstep(.03,.4,y)*(.6+.4*sin(t*2.+r*900.));
       if(au>0.){float w=texture2D(nz,vec2(v.x*.5+t*.004,v.z*.2)).r*.5;float e=y-.18-w*.42;float k=exp(-abs(e)*(e>0.?5.:26.))*(.5+.8*texture2D(nz,vec2(atan(v.x,v.z)*3.,t*.01)).r)*smoothstep(.02,.2,y);c+=au*k*mix(vec3(.1,1.,.55),vec3(.45,.2,1.),clamp(e*3.,0.,1.));}
       gl_FragColor=vec4(c,1.);}`,
   })); m.renderOrder = -5; g.add(m);
@@ -277,7 +277,7 @@ export function ocean(g, skyc, { y = 0, z0 = 0, size = 1600, deep = '#03222f', s
     fragmentShader: `uniform float t;uniform vec3 a,b,s,sc;varying vec3 w;
       vec2 G(vec2 p){vec2 g=vec2(0.);float f=.08,m=.09;for(int i=0;i<7;i++){float k=float(i)*2.4+.3;vec2 d=vec2(cos(k),sin(k));float c=cos(dot(p,d)*f+t*(.7+float(i)*.35));g+=d*c*m;f*=1.75;m*=.86;p+=c*.6;}return g;}
       void main(){vec3 v=cameraPosition-w;float d=length(v);v/=d;vec2 g=G(w.xz)*exp(-d*.0028);vec3 n=normalize(vec3(-g.x,1.,-g.y));if(v.y<0.)n=-n;
-      float f=.03+.97*pow(1.-max(dot(n,v),0.),5.);vec3 r=reflect(-v,n);float sp=pow(max(dot(r,s),0.),260.)*9.+pow(max(dot(r,s),0.),24.)*.35;
+      float f=.03+.97*pow(clamp(1.-dot(n,v),0.,1.),5.);vec3 r=reflect(-v,n);float sp=pow(max(dot(r,s),0.),260.)*9.+pow(max(dot(r,s),0.),24.)*.35;
       vec3 c=mix(a*(1.+g.x*1.6),b*(.75+.5*max(r.y,0.)),f)+sc*sp;gl_FragColor=vec4(mix(c,b,1.-exp(-d*d*.0000016)),1.);}`,
   })); m.position.set(x0, y, z0 - size / 2 * (z0 === null ? 0 : 1)); m.frustumCulled = false; g.add(m);
   return { mesh: m, update: t => { u.t.value = t; } };

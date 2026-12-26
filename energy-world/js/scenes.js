@@ -1,5 +1,5 @@
 // The nine power stations. Each builder returns { steps, update } on a stage with its own sky and light.
-import * as THREE from 'three';
+import * as THREE from './three/three.module.min.js';
 import { V, M, glass, tex, rep, rnd, lerp, mesh, box, cyl, curve, pipe, instances, struts, Flow, plume, rotor, generator, steamTrain, coolingTower, grid, city, sky, ground, ocean, trees } from './kit.js';
 
 function stage(o) {
@@ -328,7 +328,7 @@ function geothermal() {
   // magma body and heat glow on the cut face
   const hm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: { value: 0 }, nz: { value: tex.noise } }, vertexShader: `varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
     fragmentShader: `uniform float t;uniform sampler2D nz;varying vec3 w;void main(){float n=texture2D(nz,w.xy*.013+vec2(t*.006,0.)).r*.6+texture2D(nz,w.xy*.035-vec2(t*.008,t*.004)).r*.4;float d=(-w.y-46.-6.*cos(w.x*.022)*exp(-w.x*w.x*.0002)*2.)/32.;float k=clamp(d+(n-.5)*.9,0.,1.);
-      vec3 c=vec3(1.5,.16,.03)*pow(k,1.6)+vec3(1.8,.95,.25)*pow(k,5.)*(.5+n);float v=smoothstep(.035,.0,abs(texture2D(nz,w.xy*.018+3.).r-.5))*smoothstep(-20.,-60.,w.y);c+=v*vec3(1.6,.35,.06);gl_FragColor=vec4(c*exp(-w.x*w.x*.00004),1.);}` });
+      vec3 c=vec3(1.5,.16,.03)*pow(k,1.6)+vec3(1.8,.95,.25)*pow(k,5.)*(.5+n);float v=(1.-smoothstep(.0,.035,abs(texture2D(nz,w.xy*.018+3.).r-.5)))*(1.-smoothstep(-60.,-20.,w.y));c+=v*vec3(1.6,.35,.06);gl_FragColor=vec4(c*exp(-w.x*w.x*.00004),1.);}` });
   mesh(g, new THREE.PlaneGeometry(700, D), hm, 0, -D / 2, .1); S.add({ update: t => { hm.uniforms.t.value = t; } }); S.lamp(0, -62, 16, '#ff5a20', 2400, 80);
   const up = curve([-10, -56, 1.6], [-14, -50, 1.4], [-22, -40, 1.2], [-24, -20, 1], [-24, 3, 1]), dn = curve([26, 3, 1], [26, -20, 1], [24, -40, 1.2], [18, -50, 1.4], [14, -56, 1.6]);
   pipe(g, glass('#ffb09a', 1, .06), up, 1); pipe(g, glass('#8fc8ff', 1, .06), dn, 1);
