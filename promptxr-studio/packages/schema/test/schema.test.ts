@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  type Asset, type Experience, type OpInput, InteractionEngine, LIGHTING, TEMPLATES, applyOps, experienceSchema, findObject, generateBasic, isWalkable, makeObject, refineBasic, validateExperience, worldPosition,
+  type Asset, type Experience, type OpInput, InteractionEngine, LIGHTING, TEMPLATES, applyOps, duplicateOps, experienceSchema, findObject, generateBasic, isWalkable, makeObject, refineBasic, validateExperience, worldPosition,
 } from '../src/index.ts';
 
 const library = JSON.parse(readFileSync(new URL('../../../library/catalog.json', import.meta.url), 'utf8')) as Asset[];
@@ -125,5 +125,20 @@ describe('interaction engine', () => {
     expect(p[1]).toBeCloseTo(1.5);
     expect(isWalkable(s, 0, 0)).toBe(true);
     expect(isWalkable(s, 50, 0)).toBe(false);
+  });
+});
+
+describe('duplicateOps', () => {
+  it('copies an exhibit with its own IDs, panel and interactions, but not its objective', () => {
+    const doc = TEMPLATES[0].build(library), group = doc.scenes[0].objects.find((o) => o.type === 'group')!;
+    const { ops, id } = duplicateOps(doc, group.id)!;
+    const next = applyOps(doc, ops, library);
+    const copies = next.scenes[0].objects.filter((o) => o.parentId === id);
+    expect(copies.length).toBe(doc.scenes[0].objects.filter((o) => o.parentId === group.id).length);
+    const rule = next.interactions.find((r) => r.when.sourceId === id)!;
+    expect(rule.then.some((a) => a.action === 'complete_objective')).toBe(false);
+    const target = rule.then.find((a) => 'targetId' in a) as { targetId: string };
+    expect(copies.map((o) => o.id)).toContain(target.targetId);
+    expect(validateExperience(next).filter((i) => i.severity === 'error')).toEqual([]);
   });
 });
