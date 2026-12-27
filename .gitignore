@@ -2,3 +2,6 @@ node_modules
 .next
 out
 *.tsbuildinfo
+shire-horse/node_modules
+shire-horse/build/.cache
+shire-horse/shots

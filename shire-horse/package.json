@@ -1,0 +1,1 @@
+{ "name": "shire-horse", "private": true, "type": "module", "scripts": { "build": "node build/bake.mjs && node build/hair.mjs" }, "dependencies": { "meshoptimizer": "0.22.0" } }

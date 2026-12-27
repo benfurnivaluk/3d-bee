@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shire horse 3D anatomy</title>
+<meta name="claude:search" content="An interactive 3D anatomy of a black Shire horse with four white feet: coat and feather, muscles, skeleton, tendons, organs, blood vessels, nerves and the inside of the hoof. Rotate it, pull it apart with a slider, cut through it, make it walk, watch the heart beat and tap any part to see what it does. A white studio page, like an anatomy atlas or an exploded-view teardown.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141619);--ink:light-dark(#17191b,#f1f1ee);--soft:light-dark(#55595d,#aeb2b5);--line:light-dark(#d9dbdc,#34383c);--panel:light-dark(#fffffff2,#1c1f22f2);--hot:light-dark(#b81d18,#ff6a5f);--fill:light-dark(#17191b,#f1f1ee);--onfill:light-dark(#fff,#141619)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden}
+canvas{background:radial-gradient(75% 60% at 56% 62%,light-dark(#f1f2f2,#666c72) 0,light-dark(#d5d8da,#33383d) 62%,light-dark(#b9bdc0,#17191c) 100%);position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline-offset:-3px}
+h1,h2{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+button,input,summary{font:inherit;color:inherit}button{cursor:pointer;min-height:44px;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:0 13px}
+button[aria-pressed=true]{background:var(--fill);color:var(--onfill);border-color:var(--fill)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}[hidden]{display:none!important}
+header{position:fixed;left:20px;top:16px;right:20px;pointer-events:none;display:flex;gap:10px 24px;flex-wrap:wrap;align-items:start;justify-content:space-between}
+header>*{pointer-events:auto}header>div{background:var(--panel);border-radius:8px;padding:6px 10px;margin:-6px -10px}h1{font-size:clamp(25px,3.4vw,38px)}header p{margin:4px 0 0;color:var(--soft);font-size:15px}
+#views{display:flex;gap:6px;overflow-x:auto;padding:3px;margin:-3px;scrollbar-width:none}#views button{flex:none}
+#side{position:fixed;left:20px;top:calc(var(--head,92px) + 12px);bottom:calc(var(--dock,100px) + 28px);width:290px;background:var(--panel);border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column}
+#side input{margin:10px;height:44px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:0 12px;font-size:16px}
+#list{overflow-y:auto;padding:0 6px 8px;flex:1}#list section>div{display:flex;align-items:center;position:sticky;top:0;background:var(--bg);z-index:1}
+#list h2{font-size:18px;flex:1;padding:0 8px}#list section>div button{border:0;font-size:14px;color:var(--soft);background:none}
+#list a{display:block;padding:9px 8px;border-radius:5px;color:inherit;text-decoration:none;font-size:15px;line-height:1.25;cursor:pointer}#list a:hover{background:light-dark(#eeeff0,#2a2e32)}
+#list a[aria-current=true]{background:var(--hot);color:light-dark(#fff,#141619)}#list a.off{color:var(--soft);text-decoration:line-through}
+#card{position:fixed;right:20px;top:calc(var(--head,92px) + 12px);width:310px;max-height:calc(100% - var(--dock,100px) - var(--head,92px) - 40px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px}
+#card h2{font-size:25px;padding-right:44px}#card p{margin:10px 0}#card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0;font-size:15px}dt{color:var(--soft)}dd{margin:0}
+#card .x{position:absolute;right:8px;top:8px;width:44px;padding:0;font-size:22px;border:0;background:none}.row{display:flex;gap:6px;flex-wrap:wrap}
+#dock{position:fixed;left:20px;right:20px;bottom:16px;display:flex;gap:10px 20px;flex-wrap:wrap;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+#dock label{display:flex;align-items:center;gap:10px;flex:1 1 190px;font-weight:500}#dock input[type=range]{flex:1;height:44px;accent-color:var(--hot);margin:0}#dock label.pick{flex:none}
+#load{position:fixed;inset:0;display:grid;place-content:center;gap:12px;text-align:center;background:var(--bg);padding:24px}#load h2{font-size:32px}progress{width:min(340px,80vw);accent-color:var(--hot)}
+select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 10px}#pbtn{display:none}#about{position:fixed;inset:auto 20px 100px auto;width:min(430px,calc(100% - 32px));max-height:70%;overflow:auto;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:18px;margin:0}#about h2{font-size:25px}
+@media(max-width:1000px){header{left:16px;right:16px;top:12px}#side{left:16px;width:min(290px,calc(100% - 32px))}#side:not(.open){display:none}#pbtn{display:block}#card{top:auto;right:16px;bottom:calc(var(--dock,120px) + 20px);left:16px;width:auto;max-height:29%;padding:12px 14px}#dock{left:12px;right:12px;bottom:10px;gap:4px 14px;padding:8px 10px}}
+@media(max-width:600px){header p{font-size:14px}#dock label:not(.pick){flex-basis:100%;font-size:15px}#dock label:not(.pick) span{width:62px}#dock .row{flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none;padding:3px}#dock .row>*{flex:none}#dock input[type=range]{height:36px}#dock button{padding:0 11px}}
+</style></head><body>
+<canvas id="c" tabindex="0" aria-label="3D model of a Shire horse. Drag to rotate, scroll or pinch to zoom, click a part to identify it."></canvas>
+<header><div><h1>Shire horse 3D anatomy</h1><p id="stat">Drag to turn, pinch or scroll to zoom, tap a part to name it</p></div><nav id="views" aria-label="Views"></nav></header>
+<aside id="side" aria-label="Parts"><input id="q" type="search" placeholder="Search parts" aria-label="Search parts"><div id="list"></div></aside>
+<article id="card" hidden aria-live="polite"><button class="x" id="close" aria-label="Close">×</button><h2 id="cn"></h2><p id="cd"></p><dl id="cl"></dl><div class="row"><button id="iso">Isolate</button><button id="hide">Hide</button><button id="zoom">Zoom to</button></div></article>
+<section id="about" popover><h2>How accurate is this?</h2>
+<p>This is a teaching model, not a scan. Every shape was built from general knowledge of horse anatomy and judged by eye, so use it to learn where things are and what they do. Do not use it for veterinary, farriery or surgical decisions.</p>
+<p>Each part’s card says which kind it is:</p>
+<ul><li><b>Follows published anatomy:</b> counts, connections and order match standard descriptions, such as 7 neck, 18 chest, 6 loin and 5 fused croup bones.</li><li><b>Typical arrangement:</b> normal for a horse, but it varies between animals.</li><li><b>Shape estimated:</b> form or size is my best guess.</li></ul>
+<p><b>The horse:</b> an unnamed black mare with four white feet, 17.2 hands at the withers. Weights and volumes are typical for a heavy horse, not measurements of this one.</p>
+<p><b>Changed on purpose:</b> the small intestine is drawn far shorter than its real 20 m or so, each hoof shows fewer leaves than the real 600, and the inner ear and the discs between the backbones are enlarged so you can see them. Small vessels, nerves and muscles are left out or grouped. Each drawn hair stands for many real ones.</p>
+<p><b>Movement:</b> the walk has the right four-beat footfall and the hooves stay planted, but the joint angles are illustrative. The heart runs at 36 beats and the lungs at 11 breaths a minute, both typical at rest.</p>
+<div class="row"><button popovertarget="about">Close</button></div></section>
+<div id="dock"><label><span>Explode</span><input id="ex" type="range" min="0" max="1" step=".002" value="0"></label><label><span>Cut</span><input id="cut" type="range" min="0" max="1" step=".002" value="0"></label><label id="neckl"><span>Head</span><input id="neck" type="range" min="-1" max="1" step=".01" value="0" aria-label="Head height"></label>
+<div class="row" id="look"><label class="pick"><span>Cut from</span><select id="axis"><option value="z">Side</option><option value="x">Front</option><option value="y">Top</option></select></label><label class="pick" id="facel"><span>Face</span><select id="face"><option value="0">Plain</option><option value="1">Star</option><option value="2">Blaze</option></select></label></div>
+<div class="row"><button id="pbtn" aria-pressed="false">Parts</button><button id="xr" aria-pressed="false">See-through skin</button><button id="run" aria-pressed="false">Walk</button><button id="live" aria-pressed="false">Heartbeat and breathing</button><button id="reset">Reset</button><button popovertarget="about">Accuracy</button></div></div>
+<div id="load"><h2>Building the Shire</h2><progress id="pg" max="8" value="0"></progress><span id="pt">Loading the 3D engine</span></div>
+<script>{
+const cdn='https://cdn.jsdelivr.net/npm/three@0.147.0/',files=[[cdn+'build/three.min.js','Loading the 3D engine'],[cdn+'examples/js/controls/OrbitControls.js','Loading controls'],['rig.js','Setting the joints'],['data-coat.js','Growing the coat'],['data-hair.js','Combing the feather'],['data-muscle.js','Laying on the muscles'],['data-deep.js','Laying on the muscles'],['data-bone.js','Assembling the skeleton'],['data-sinew.js','Tying the tendons'],['data-digest.js','Packing the gut'],['data-breath.js','Filling the lungs'],['data-blood.js','Starting the heart'],['data-urine.js','Placing the kidneys'],['data-nerve.js','Wiring the nerves'],['data-foot.js','Shoeing the feet'],['app.js','Leading it out']];
+const ver=/^\?v=\w+$/.test(location.search)?location.search:'';
+const pg=document.getElementById('pg'),pt=document.getElementById('pt');pg.max=files.length;
+(async()=>{for(const [i,[src,msg]] of files.entries()){pt.textContent=msg;pg.value=i;await new Promise(r=>setTimeout(r,20));await new Promise((ok,no)=>{const s=document.createElement('script');s.src=src.startsWith('http')?src:src+ver;s.onload=ok;s.onerror=()=>no(src);document.body.append(s)})}})().catch(()=>{pt.textContent='A file did not load. Check your connection and reload the page.'});
+}</script></body></html>
