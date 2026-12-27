@@ -1,6 +1,7 @@
 import { part, pc, pair } from './part.mjs'; import { skin, sk, headed, h2w, hoofForm, J } from './horse.mjs'; import { E, S, W, C, U, I, shape, off, at, sst } from './sdf.mjs';
 // PARTS
 part('coat', 'skin', 'Skin and coat', [0, 0, 0], 'e', 'The largest organ. A Shire’s skin is black under the black coat and pink under white hair. Horses sweat all over to lose heat, and a sheet of muscle under the skin (the cutaneous trunci) twitches flies away.', () => [
-  { s: skin, mat: 'coat', h: .007, side: 'half', err: .00045, ao: .05 },
+  { s: shape(skin.f, [-1.34, .09, -.45, 1.10, 2.30, .45]), mat: 'coat', h: .0072, side: 'half', err: .00016, ao: .05 },
+  { s: shape(skin.f, [1.09, 1.40, -.45, 1.84, 2.33, .45]), mat: 'coat', h: .0034, side: 'half', err: .00010, ao: .03 },
   { s: shape((x, y, z) => sk.f(x, y, z) + .008, [-1.34, .09, -.45, 1.82, 2.30, .45]), mat: 'flesh', h: .014, side: 'half', flip: 1, err: .0012 }]);
 part('coat', 'chestnuts', 'Chestnuts and ergots', [0, 0, .30], 'p', 'Horny patches on the inside of each leg and small knobs hidden in the feather behind each fetlock. They are thought to be traces of lost toes or pads, and each horse’s chestnuts are as individual as a fingerprint.', () => { const patch = (x, y, zs, rx, ry) => { let z = zs; while (sk.f(x, y, z) > 0 && z < .3) z += .001; return pair(E([x, y, z], [rx, ry, .006]), 'frog', .0024, { free: 1 }); }; return [patch(.505, .665, .08, .012, .030), patch(-1.000, .585, .08, .010, .024), pair(E([.452, .243, .20], [.010, .012, .010]), 'frog', .0024, { free: 1 }), pair(E([-1.043, .253, .178], [.010, .012, .010]), 'frog', .0024, { free: 1 })]; });
