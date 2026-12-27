@@ -6,7 +6,7 @@ import { addMissingLibraryAssets } from './ops.ts';
 
 export const LIGHTING: Record<string, { label: string; env: Partial<Environment> }> = {
   daylight: { label: 'Daylight', env: { skyTop: '#7fb2e5', skyBottom: '#dfe9f2', ambientColor: '#ffffff', ambientIntensity: 0.5, sunColor: '#fff4e0', sunIntensity: 0.6, sunElevation: 50, fogColor: '#dfe9f2' } },
-  sunset: { label: 'Sunset', env: { skyTop: '#4b3b73', skyBottom: '#ff9a56', ambientColor: '#ffb58a', ambientIntensity: 0.45, sunColor: '#ff8a3c', sunIntensity: 1.4, sunElevation: 12, fogColor: '#ffb27a' } },
+  sunset: { label: 'Sunset', env: { skyTop: '#4b3b73', skyBottom: '#ff9a56', ambientColor: '#ffd2b8', ambientIntensity: 0.5, sunColor: '#ffb17a', sunIntensity: 0.9, sunElevation: 12, fogColor: '#ffb27a' } },
   night: { label: 'Night', env: { skyTop: '#05070f', skyBottom: '#182445', ambientColor: '#7f97d6', ambientIntensity: 0.25, sunColor: '#9db4ff', sunIntensity: 0.25, sunElevation: 40, fogColor: '#121a30' } },
   studio: { label: 'Bright studio', env: { skyTop: '#ffffff', skyBottom: '#e8ecf1', ambientColor: '#ffffff', ambientIntensity: 0.65, sunColor: '#ffffff', sunIntensity: 0.4, sunElevation: 65, fogColor: '#ffffff' } },
   gallery: { label: 'Soft gallery', env: { skyTop: '#2b2f3a', skyBottom: '#4a4f5c', ambientColor: '#fff3e2', ambientIntensity: 0.45, sunColor: '#ffeccf', sunIntensity: 0.4, sunElevation: 70, fogColor: '#4a4f5c' } },

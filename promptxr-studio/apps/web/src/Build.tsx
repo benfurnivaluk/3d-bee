@@ -80,7 +80,7 @@ export function BuildDialog({ status, refreshStatus, onClose }: { status: Status
       <div className="buildgrid">
         <div>
           {errors.length > 0 && <><Alert><b>Fix {errors.length === 1 ? 'this' : `these ${errors.length} problems`} before you build.</b></Alert><IssueList issues={errors} onOpen={onClose} /></>}
-          {errors.length === 0 && <p>This makes an app that runs on {DEVICE_PROFILES.quest3.name} and 3S without an internet connection.</p>}
+          {errors.length === 0 && <p>This makes an app for {DEVICE_PROFILES.quest3.name} and 3S. Everything it needs is inside, so it works without the internet.</p>}
           {warnings.length > 0 && <details className="more"><summary>{warnings.length} {warnings.length === 1 ? 'thing' : 'things'} to check first</summary><IssueList issues={warnings} onOpen={onClose} /></details>}
           {placeholders.length > 0 && <Alert tone="warning">This project still contains placeholders. Select them and choose “Replace” before you share the app.</Alert>}
           <details className="more"><summary>Advanced</summary>

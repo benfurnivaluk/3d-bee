@@ -71,6 +71,7 @@ class EditorView {
     const selected = scene.objects.find((o) => o.id === s.selectedId), top = selected && (ancestors(scene, selected).at(-1) ?? selected);
     // Hidden items show while something in their exhibit is selected, so they can be edited.
     const reveal = new Set(top ? [top.id, ...descendants(scene, top.id).map((o) => o.id)] : []);
+    this.gizmo.detach(); // its object may be about to disappear
     this.view.update(s.doc, scene, s.doc.settings.accessibility.textScale, (o) => o.visible || s.showHidden || reveal.has(o.id));
     this.player.position.set(...scene.player.position);
     this.player.rotation.y = THREE.MathUtils.degToRad(scene.player.rotationY);
@@ -172,6 +173,12 @@ class EditorView {
     const at = new THREE.Raycaster(); at.setFromCamera(new THREE.Vector2(0, -0.1), this.camera);
     const p = at.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()) ?? new THREE.Vector3(), scene = currentScene(useEditor.getState()), a = scene?.walkAreas[0];
     const keep = (v: number, i: 0 | 2) => (a ? THREE.MathUtils.clamp(v, a.center[i] - a.size[i / 2] / 2, a.center[i] + a.size[i / 2] / 2) : v);
+    const taken = (scene?.objects ?? []).filter((o) => !o.parentId && !['room', 'ground'].includes(o.type)).map((o) => o.position);
+    // Step outwards until nothing else stands there, so new objects do not land inside each other.
+    for (let i = 0; i < 60; i++) {
+      const r = 0.45 * Math.sqrt(i), t = i * 2.4, x = keep(p.x + r * Math.cos(t), 0), z = keep(p.z + r * Math.sin(t), 2);
+      if (taken.every((q) => Math.hypot(q[0] - x, q[2] - z) > 0.9)) return [Math.round(x * 10) / 10, 0, Math.round(z * 10) / 10];
+    }
     return [Math.round(keep(p.x, 0) * 10) / 10, 0, Math.round(keep(p.z, 2) * 10) / 10];
   }
   /** Where something appears in the viewport, from 0 to 1. Used by the end-to-end test. */

@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+data
+.env
+*.apk
+*.keystore
+*.jks
+runtime/.godot
+runtime/android
+runtime/addons/godotopenxrvendors

@@ -1,0 +1,29 @@
+# docker compose up --build        Needs PXR_WORKER_TOKEN and STUDIO_PASSWORD in .env (see .env.example).
+services:
+  studio:
+    build: { context: ., target: studio }
+    ports: ["${STUDIO_BIND:-127.0.0.1}:4000:4000"]
+    environment:
+      PXR_WORKER_TOKEN: ${PXR_WORKER_TOKEN:?Set PXR_WORKER_TOKEN in .env}
+      STUDIO_PASSWORD: ${STUDIO_PASSWORD:?Set STUDIO_PASSWORD in .env}
+      STUDIO_PUBLIC_URL: ${STUDIO_PUBLIC_URL:-}
+      PXR_APP_ID_PREFIX: ${PXR_APP_ID_PREFIX:-com.promptxr.app}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes: ["studio-data:/data"]
+    restart: unless-stopped
+  worker:
+    build: { context: ., target: worker }
+    platform: linux/amd64
+    environment:
+      PXR_WORKER_TOKEN: ${PXR_WORKER_TOKEN}
+      PXR_MAVEN_MIRROR: ${PXR_MAVEN_MIRROR:-}
+      # For release builds, mount your key and set these three (docs/SETUP.md):
+      PXR_RELEASE_KEYSTORE: ${PXR_RELEASE_KEYSTORE:-}
+      PXR_RELEASE_KEY_ALIAS: ${PXR_RELEASE_KEY_ALIAS:-}
+      PXR_RELEASE_KEY_PASSWORD: ${PXR_RELEASE_KEY_PASSWORD:-}
+    volumes: ["worker-state:/state"]
+    depends_on: [studio]
+    restart: unless-stopped
+volumes:
+  studio-data:
+  worker-state:
