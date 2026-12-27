@@ -1,0 +1,1005 @@
+[
+ {
+  "id": "lib_pedestal",
+  "name": "Pedestal",
+  "category": "Display",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_pedestal.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 3024,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 36,
+   "drawCalls": 1,
+   "boundsSize": [
+    0.52,
+    0.95,
+    0.52
+   ],
+   "boundsCenter": [
+    0,
+    0.475,
+    0
+   ]
+  }
+ },
+ {
+  "id": "lib_bench",
+  "name": "Bench",
+  "category": "Furniture",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_bench.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 3696,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 36,
+   "drawCalls": 2,
+   "boundsSize": [
+    1.6,
+    0.465,
+    0.42
+   ],
+   "boundsCenter": [
+    0,
+    0.233,
+    0
+   ]
+  }
+ },
+ {
+  "id": "lib_table",
+  "name": "Table",
+  "category": "Furniture",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_table.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 7368,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 172,
+   "drawCalls": 2,
+   "boundsSize": [
+    1.4,
+    0.76,
+    0.75
+   ],
+   "boundsCenter": [
+    0,
+    0.38,
+    0
+   ]
+  }
+ },
+ {
+  "id": "lib_globe",
+  "name": "Globe",
+  "category": "Exhibits",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_globe.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 118936,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 6216,
+   "drawCalls": 4,
+   "boundsSize": [
+    0.447,
+    0.589,
+    0.413
+   ],
+   "boundsCenter": [
+    0.02,
+    0.294,
+    0.007
+   ]
+  }
+ },
+ {
+  "id": "lib_vase",
+  "name": "Painted vase",
+  "category": "Exhibits",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_vase.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 82440,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 4448,
+   "drawCalls": 2,
+   "boundsSize": [
+    0.39,
+    0.57,
+    0.364
+   ],
+   "boundsCenter": [
+    0,
+    0.285,
+    0
+   ]
+  }
+ },
+ {
+  "id": "lib_ammonite",
+  "name": "Ammonite fossil",
+  "category": "Exhibits",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_ammonite.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 241104,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 12924,
+   "drawCalls": 4,
+   "boundsSize": [
+    0.451,
+    0.446,
+    0.14
+   ],
+   "boundsCenter": [
+    0.04,
+    0.223,
+    0
+   ]
+  }
+ },
+ {
+  "id": "lib_sculpture",
+  "name": "Knot sculpture",
+  "category": "Exhibits",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_sculpture.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 70212,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 3712,
+   "drawCalls": 2,
+   "boundsSize": [
+    0.513,
+    0.587,
+    0.26
+   ],
+   "boundsCenter": [
+    0.026,
+    0.294,
+    0
+   ]
+  }
+ },
+ {
+  "id": "lib_rocket",
+  "name": "Rocket",
+  "category": "Exhibits",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_rocket.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 29260,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 1360,
+   "drawCalls": 4,
+   "boundsSize": [
+    0.274,
+    0.6,
+    0.274
+   ],
+   "boundsCenter": [
+    0,
+    0.3,
+    0
+   ]
+  }
+ },
+ {
+  "id": "lib_saturn",
+  "name": "Saturn",
+  "category": "Exhibits",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_saturn.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 101616,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 5040,
+   "drawCalls": 7,
+   "boundsSize": [
+    0.706,
+    0.497,
+    0.75
+   ],
+   "boundsCenter": [
+    0,
+    0.248,
+    0
+   ]
+  }
+ },
+ {
+  "id": "lib_telescope",
+  "name": "Telescope",
+  "category": "Exhibits",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_telescope.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 16864,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 536,
+   "drawCalls": 3,
+   "boundsSize": [
+    0.281,
+    0.569,
+    0.468
+   ],
+   "boundsCenter": [
+    0,
+    0.283,
+    -0.03
+   ]
+  }
+ },
+ {
+  "id": "lib_crystal",
+  "name": "Crystal",
+  "category": "Exhibits",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_crystal.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 11132,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 180,
+   "drawCalls": 1,
+   "boundsSize": [
+    0.399,
+    0.422,
+    0.425
+   ],
+   "boundsCenter": [
+    0.003,
+    0.209,
+    -0.002
+   ]
+  }
+ },
+ {
+  "id": "lib_column",
+  "name": "Ancient column",
+  "category": "Exhibits",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_column.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 21608,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 856,
+   "drawCalls": 2,
+   "boundsSize": [
+    0.62,
+    2.3,
+    0.62
+   ],
+   "boundsCenter": [
+    0,
+    1.15,
+    0
+   ]
+  }
+ },
+ {
+  "id": "lib_headphones",
+  "name": "Headphones",
+  "category": "Products",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_headphones.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 57940,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 2576,
+   "drawCalls": 4,
+   "boundsSize": [
+    0.342,
+    0.444,
+    0.18
+   ],
+   "boundsCenter": [
+    0,
+    0.222,
+    0
+   ]
+  }
+ },
+ {
+  "id": "lib_speaker",
+  "name": "Speaker",
+  "category": "Products",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_speaker.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 23608,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 808,
+   "drawCalls": 5,
+   "boundsSize": [
+    0.24,
+    0.4,
+    0.236
+   ],
+   "boundsCenter": [
+    0,
+    0.2,
+    0.008
+   ]
+  }
+ },
+ {
+  "id": "lib_lamp",
+  "name": "Floor lamp",
+  "category": "Products",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_lamp.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 11552,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 296,
+   "drawCalls": 3,
+   "boundsSize": [
+    0.4,
+    1.63,
+    0.4
+   ],
+   "boundsCenter": [
+    0,
+    0.815,
+    0
+   ]
+  }
+ },
+ {
+  "id": "lib_chest",
+  "name": "Chest",
+  "category": "Props",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_chest.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 11960,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 288,
+   "drawCalls": 2,
+   "boundsSize": [
+    0.8,
+    0.58,
+    0.537
+   ],
+   "boundsCenter": [
+    0,
+    0.29,
+    0.007
+   ]
+  }
+ },
+ {
+  "id": "lib_key",
+  "name": "Golden key",
+  "category": "Props",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_key.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 13968,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 632,
+   "drawCalls": 1,
+   "boundsSize": [
+    0.152,
+    0.316,
+    0.03
+   ],
+   "boundsCenter": [
+    0,
+    0.158,
+    0
+   ]
+  }
+ },
+ {
+  "id": "lib_lantern",
+  "name": "Lantern",
+  "category": "Props",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_lantern.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 9176,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 336,
+   "drawCalls": 2,
+   "boundsSize": [
+    0.21,
+    0.336,
+    0.21
+   ],
+   "boundsCenter": [
+    0,
+    0.168,
+    0
+   ]
+  }
+ },
+ {
+  "id": "lib_plant",
+  "name": "Potted plant",
+  "category": "Nature",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_plant.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 22600,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 1120,
+   "drawCalls": 3,
+   "boundsSize": [
+    0.759,
+    0.878,
+    0.649
+   ],
+   "boundsCenter": [
+    0.045,
+    0.439,
+    -0.015
+   ]
+  }
+ },
+ {
+  "id": "lib_tree",
+  "name": "Tree",
+  "category": "Nature",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_tree.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 21480,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 272,
+   "drawCalls": 2,
+   "boundsSize": [
+    2.507,
+    3.458,
+    2.04
+   ],
+   "boundsCenter": [
+    0.053,
+    1.729,
+    -0.049
+   ]
+  }
+ },
+ {
+  "id": "lib_pine",
+  "name": "Pine tree",
+  "category": "Nature",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_pine.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 5712,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 86,
+   "drawCalls": 2,
+   "boundsSize": [
+    2.068,
+    3.5,
+    2.037
+   ],
+   "boundsCenter": [
+    0,
+    1.75,
+    0.032
+   ]
+  }
+ },
+ {
+  "id": "lib_rock",
+  "name": "Rock",
+  "category": "Nature",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_rock.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 7312,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 80,
+   "drawCalls": 1,
+   "boundsSize": [
+    1.171,
+    0.615,
+    0.869
+   ],
+   "boundsCenter": [
+    0.007,
+    0.278,
+    -0.01
+   ]
+  }
+ },
+ {
+  "id": "lib_mushroom",
+  "name": "Mushroom",
+  "category": "Nature",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_mushroom.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 36616,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 1796,
+   "drawCalls": 3,
+   "boundsSize": [
+    0.342,
+    0.394,
+    0.343
+   ],
+   "boundsCenter": [
+    0.001,
+    0.197,
+    0.002
+   ]
+  }
+ },
+ {
+  "id": "lib_flower",
+  "name": "Wild flower",
+  "category": "Nature",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_flower.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 36480,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "triangles": 1444,
+   "drawCalls": 3,
+   "boundsSize": [
+    0.248,
+    0.537,
+    0.249
+   ],
+   "boundsCenter": [
+    0,
+    0.269,
+    0.004
+   ]
+  }
+ },
+ {
+  "id": "lib_placeholder",
+  "name": "Placeholder model",
+  "category": "Display",
+  "kind": "model",
+  "source": "library",
+  "uri": "library/lib_placeholder.glb",
+  "mime": "model/gltf-binary",
+  "sizeBytes": 10192,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": true,
+  "stats": {
+   "triangles": 152,
+   "drawCalls": 2,
+   "boundsSize": [
+    0.42,
+    0.42,
+    0.42
+   ],
+   "boundsCenter": [
+    0,
+    0.21,
+    0
+   ]
+  }
+ },
+ {
+  "id": "lib_art_dunes",
+  "name": "Dunes painting",
+  "category": "Pictures",
+  "kind": "image",
+  "source": "library",
+  "uri": "library/lib_art_dunes.jpg",
+  "mime": "image/jpeg",
+  "sizeBytes": 12149,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "width": 768,
+   "height": 512
+  }
+ },
+ {
+  "id": "lib_art_waves",
+  "name": "Waves painting",
+  "category": "Pictures",
+  "kind": "image",
+  "source": "library",
+  "uri": "library/lib_art_waves.jpg",
+  "mime": "image/jpeg",
+  "sizeBytes": 12272,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "width": 768,
+   "height": 512
+  }
+ },
+ {
+  "id": "lib_art_geometry",
+  "name": "Shapes painting",
+  "category": "Pictures",
+  "kind": "image",
+  "source": "library",
+  "uri": "library/lib_art_geometry.jpg",
+  "mime": "image/jpeg",
+  "sizeBytes": 23917,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "width": 640,
+   "height": 640
+  }
+ },
+ {
+  "id": "lib_tex_wood",
+  "name": "Wood floor",
+  "category": "Textures",
+  "kind": "image",
+  "source": "library",
+  "uri": "library/lib_tex_wood.png",
+  "mime": "image/png",
+  "sizeBytes": 2824,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "width": 512,
+   "height": 512
+  }
+ },
+ {
+  "id": "lib_tex_stone",
+  "name": "Stone tiles",
+  "category": "Textures",
+  "kind": "image",
+  "source": "library",
+  "uri": "library/lib_tex_stone.png",
+  "mime": "image/png",
+  "sizeBytes": 14126,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "width": 512,
+   "height": 512
+  }
+ },
+ {
+  "id": "lib_tex_grass",
+  "name": "Grass",
+  "category": "Textures",
+  "kind": "image",
+  "source": "library",
+  "uri": "library/lib_tex_grass.jpg",
+  "mime": "image/jpeg",
+  "sizeBytes": 39040,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "width": 512,
+   "height": 512
+  }
+ },
+ {
+  "id": "lib_sfx_click",
+  "name": "Soft click",
+  "category": "Sound effects",
+  "kind": "audio",
+  "source": "library",
+  "uri": "library/lib_sfx_click.ogg",
+  "mime": "audio/ogg",
+  "sizeBytes": 4254,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "durationSeconds": 0.15
+  }
+ },
+ {
+  "id": "lib_sfx_chime",
+  "name": "Chime",
+  "category": "Sound effects",
+  "kind": "audio",
+  "source": "library",
+  "uri": "library/lib_sfx_chime.ogg",
+  "mime": "audio/ogg",
+  "sizeBytes": 9114,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "durationSeconds": 1.2
+  }
+ },
+ {
+  "id": "lib_sfx_success",
+  "name": "Success",
+  "category": "Sound effects",
+  "kind": "audio",
+  "source": "library",
+  "uri": "library/lib_sfx_success.ogg",
+  "mime": "audio/ogg",
+  "sizeBytes": 13221,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "durationSeconds": 2
+  }
+ },
+ {
+  "id": "lib_sfx_whoosh",
+  "name": "Whoosh",
+  "category": "Sound effects",
+  "kind": "audio",
+  "source": "library",
+  "uri": "library/lib_sfx_whoosh.ogg",
+  "mime": "audio/ogg",
+  "sizeBytes": 10015,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "durationSeconds": 0.8
+  }
+ },
+ {
+  "id": "lib_amb_room",
+  "name": "Quiet room",
+  "category": "Ambience",
+  "kind": "audio",
+  "source": "library",
+  "uri": "library/lib_amb_room.ogg",
+  "mime": "audio/ogg",
+  "sizeBytes": 103702,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "durationSeconds": 12
+  }
+ },
+ {
+  "id": "lib_amb_forest",
+  "name": "Forest birds",
+  "category": "Ambience",
+  "kind": "audio",
+  "source": "library",
+  "uri": "library/lib_amb_forest.ogg",
+  "mime": "audio/ogg",
+  "sizeBytes": 138246,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "durationSeconds": 16
+  }
+ },
+ {
+  "id": "lib_amb_space",
+  "name": "Deep space hum",
+  "category": "Ambience",
+  "kind": "audio",
+  "source": "library",
+  "uri": "library/lib_amb_space.ogg",
+  "mime": "audio/ogg",
+  "sizeBytes": 28128,
+  "licence": {
+   "name": "CC0-1.0",
+   "author": "PromptXR Studio",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "placeholder": false,
+  "stats": {
+   "durationSeconds": 16
+  }
+ }
+]

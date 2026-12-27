@@ -1,0 +1,35 @@
+{
+  "name": "promptxr-studio",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Describe a VR experience, refine it visually, and build a real Meta Quest app.",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "npm run build -w @promptxr/web",
+    "start": "node scripts/start.mjs",
+    "server": "npm run start -w @promptxr/server",
+    "worker": "npm run start -w @promptxr/worker",
+    "worker:doctor": "npm run doctor -w @promptxr/worker",
+    "library": "tsx scripts/build-library.ts",
+    "schema:json": "tsx scripts/export-json-schema.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:native": "bash scripts/test-native.sh",
+    "test:e2e": "node scripts/e2e.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "tsx": "4.23.16",
+    "three": "0.188.0"
+  }
+}

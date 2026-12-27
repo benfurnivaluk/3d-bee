@@ -1,0 +1,4 @@
+{ "name": "@promptxr/server", "version": "1.0.0", "private": true, "type": "module",
+  "scripts": { "start": "tsx src/main.ts" },
+  "dependencies": { "@anthropic-ai/sdk": "1.25.0", "@gltf-transform/core": "4.5.1", "@gltf-transform/extensions": "^4.5.1", "@gltf-transform/functions": "^4.5.1", "@promptxr/schema": "1.0.0", "@promptxr/worker": "1.0.0", "archiver": "8.0.0", "better-sqlite3": "13.2.0", "draco3dgltf": "^1.5.7", "express": "5.3.0", "meshoptimizer": "^0.25.0", "multer": "2.5.0", "music-metadata": "^11.0.0", "sharp": "0.35.6", "tsx": "4.23.16", "zod": "4.6.7" },
+  "devDependencies": { "@types/better-sqlite3": "^7.6.0", "@types/express": "^5.0.0", "@types/multer": "^2.0.0", "@types/archiver": "*" } }

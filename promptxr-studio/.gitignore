@@ -1,0 +1,13 @@
+node_modules/
+dist/
+data/
+.env
+*.keystore
+*.jks
+*.apk
+*.idsig
+runtime/.godot/
+runtime/android/
+runtime/addons/godotopenxrvendors/
+runtime/experience/
+runtime/export_presets.cfg

@@ -1,0 +1,3 @@
+{ "name": "@promptxr/worker", "version": "1.0.0", "private": true, "type": "module", "exports": { "./project": "./src/project.ts", "./toolchain": "./src/toolchain.ts", "./build": "./src/build.ts" },
+  "scripts": { "start": "tsx src/main.ts", "doctor": "tsx src/main.ts --doctor" },
+  "dependencies": { "@promptxr/schema": "1.0.0", "tsx": "4.23.16" } }
