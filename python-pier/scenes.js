@@ -44,38 +44,38 @@ const PROPS = {
 };
 
 /* ---------- The pier: 1440 x 560 ---------- */
-function pier(done, next, worn) {
+function pier(stalls, done, next, worn, far) {
   const X = i => 26 + i * 175, spokes = 12, bright = ['#e8316b', '#ffd23f', '#1479b8', '#fff'];
   const stall = (s, i) => {
-    const n = done(s), all = n === 4;
-    return `<a href="#${s.id}" class="stall" aria-label="${s.name}: ${s.topic}. ${n} of 4 done"><g transform="translate(${X(i)} 206)">
+    const n = done(s), of = s.tasks.length, all = n === of;
+    return `<a href="#${s.id}" class="stall" aria-label="${s.name}: ${s.topic}. ${n} of ${of} done"><g transform="translate(${X(i)} 206)">
       <rect y="52" width="162" height="142" fill="${s.hue}"/><rect x="10" y="62" width="142" height="86" fill="#16283a" opacity=".32"/>
       <g transform="translate(21 66)">${PROPS[s.id]}</g>
       <rect x="-5" y="146" width="172" height="14" fill="#fff5dc"/><rect x="-5" y="156" width="172" height="5" fill="#d9b98a"/>
-      ${times(4, k => `<circle cx="${24 + k * 20}" cy="177" r="7" fill="${k < n ? '#ffd23f' : '#16283a'}" ${k < n ? '' : 'opacity=".3"'}/>`)}
+      ${times(of, k => `<circle cx="${20 + k * 18}" cy="177" r="7" fill="${k < n ? '#ffd23f' : '#16283a'}" ${k < n ? '' : 'opacity=".3"'}/>`)}
       ${times(6, k => `<path d="M${-6 + k * 29} 28h29v30a14.5 12 0 0 1-29 0z" fill="${k % 2 ? '#fff' : s.hue}"/>`)}<path d="M-6 28h174v6H-6z" fill="#16283a" opacity=".12"/>
       <rect x="4" y="-8" width="154" height="38" rx="8" fill="#fff"/><rect x="4" y="-8" width="154" height="38" rx="8" fill="none" stroke="${s.hue}" stroke-width="4"/>
       <text x="81" y="18" text-anchor="middle" class="sign">${s.name}</text>
       ${all ? `<path d="M81-8v-44" stroke="#16283a" stroke-width="4"/><path class="flag" d="M83-52h46l-11 12 11 12H83z" fill="#ffd23f"/>` : ''}
     </g></a>`;
   };
-  const at = Math.max(0, STALLS.findIndex(s => s.id === next));
-  return `<svg viewBox="0 0 1440 560" preserveAspectRatio="xMidYMax slice" role="group" aria-label="The pier. Choose a stall.">
+  const at = stalls.findIndex(s => s.id === next);
+  return `<svg viewBox="0 0 1440 560" preserveAspectRatio="xMidYMax slice" role="group" aria-label="${far ? 'The far end of the pier' : 'The pier'}. Choose a stall.">
   <defs><linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="sea1"/><stop offset="1" class="sea2"/></linearGradient></defs>
   <circle cx="1240" cy="86" r="52" class="sun"/>
-  <g class="cloud"><path d="M930 98a22 22 0 0 1 40-12 28 28 0 0 1 50 8 18 18 0 0 1 0 36h-84a16 16 0 0 1-6-32zM190 82a16 16 0 0 1 30-8 20 20 0 0 1 36 6 13 13 0 0 1 0 26h-62a12 12 0 0 1-4-24z"/></g>
+  <g class="cloud"><path d="M930 98a22 22 0 0 1 40-12 28 28 0 0 1 50 8 18 18 0 0 1 0 36h-84a16 16 0 0 1-6-32z${far ? '' : 'M190 82a16 16 0 0 1 30-8 20 20 0 0 1 36 6 13 13 0 0 1 0 26h-62a12 12 0 0 1-4-24z'}"/></g>
   <g fill="none" class="gull" stroke-width="5" stroke-linecap="round"><path d="M1090 60q14-16 24 0 12-16 26-2"/><path d="M1150 100q10-12 18 0 9-12 20-2"/></g>
-  <g transform="translate(638 196)"><path d="M0 0l-74 220M0 0l74 220" stroke="#fff" stroke-width="13"/><g class="spin">
+  ${far ? FAR_SKY : `<g transform="translate(638 196)"><path d="M0 0l-74 220M0 0l74 220" stroke="#fff" stroke-width="13"/><g class="spin">
     <circle r="158" fill="none" stroke="#7a3fb0" stroke-width="10"/><circle r="128" fill="none" stroke="#fff" stroke-width="4"/>
     ${times(spokes, i => { const a = i * 2 * Math.PI / spokes, x = Math.cos(a) * 158, y = Math.sin(a) * 158; return `<path d="M0 0L${x} ${y}" stroke="#fff" stroke-width="4"/><circle cx="${x}" cy="${y}" r="17" fill="${bright[i % 3]}" stroke="#fff" stroke-width="4"/>`; })}
-    </g><circle r="20" fill="#ffd23f"/></g>
+    </g><circle r="20" fill="#ffd23f"/></g>`}
   <rect y="414" width="1440" height="146" fill="url(#sea)"/>
   <path d="M0 414q30 10 60 0t60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0" class="foam" fill="none" stroke-width="4"/>
   ${times(17, i => `<path d="M${22 + i * 87} 418v112" stroke="#6b4226" stroke-width="13"/>${i < 16 ? `<path d="M${22 + i * 87} 430l87 70M${109 + i * 87} 430l-87 70" stroke="#6b4226" stroke-width="5" opacity=".7"/>` : ''}<ellipse cx="${22 + i * 87}" cy="530" rx="17" ry="5" class="ripple"/>`)}
-  ${STALLS.map(stall).join('')}
+  ${stalls.map(stall).join('')}
   <rect y="398" width="1440" height="26" fill="#c98b52"/><rect y="418" width="1440" height="9" fill="#8a5730"/>
   ${times(48, i => `<path d="M${i * 30 + 8} 399v19" stroke="#a96e3b" stroke-width="2.5"/>`)}
-  <g transform="translate(${X(at) + 104} 334) scale(.42)" pointer-events="none">${pip(worn, done(STALLS[at]) === 4)}</g>
+  ${at < 0 ? '' : `<g transform="translate(${X(at) + 104} 334) scale(.42)" pointer-events="none">${pip(worn, done(stalls[at]) === stalls[at].tasks.length)}</g>`}
   <path d="M0 520q40-12 80 0t80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0 80 0v44H0z" class="front"/>
   </svg>`;
 }

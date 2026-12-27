@@ -21,7 +21,7 @@ const suite = async () => {
     }
   }
   const errs = [['Print("a")', /mean print/, 1], ['x = 1\nif x = 1:\n    print(x)', /==/, 2], ['if 1 == 1\n    print(1)', /colon/, 1], ['print("a)', /speech mark/, 1], ['for i in range(2):\nprint(i)', /indented/, 2],
-    ['print((1)\nprint(2)', /bracket/, 1], ['print("a" + 1)', /mixing/, 1], ['int("a")', /whole number/, 1], ['x=[1]\nx[4]', /count from 0/, 2], ['1/0', /zero/, 1], ['prnt(1)', /mean print/, 1], ['print hello', /brackets/, 1], ["print(\"it's\")\nfoo", /know "foo"/, 2], ['import pandas', /module/, 1]];
+    ['print((1)\nprint(2)', /bracket/, 1], ['print("a" + 1)', /mixing/, 1], ['int("a")', /whole number/, 1], ['x=[1]\nx[4]', /counts from 0/, 2], ['1/0', /zero/, 1], ['prnt(1)', /mean print/, 1], ['print hello', /brackets/, 1], ['g = [[1, 2],\n     [3, 4]]\nif g\n    print(1)', /colon/, 3], ['g = [1,\n2\nprint(g)', /bracket/, 1], ['open("x.txt")', /no file/, 1], ['try\n    print(1)\nexcept:\n    print(2)', /colon/, 1], ["print(\"it's\")\nfoo", /know "foo"/, 2], ['import pandas', /module/, 1]];
   for (const [src, re, line] of errs) { const r = await Runner.test(src); out.push([re.test(r.err?.help) && r.err.line === line, `error for ${JSON.stringify(src)}: ${JSON.stringify(r.err)}`]); }
   const loop = await Runner.test('while True:\n    pass'); out.push([loop.err?.kind === 'loop', 'silent infinite loop not stopped']);
   return out;

@@ -1,5 +1,6 @@
-/* All the teaching content. Each stall has four tasks:
-   try (change working code), predict, fix or arrange, then make.
+/* All the teaching content. Each stall has five tasks: try (change
+   working code), predict, fix or arrange, make, then an exam-style one.
+   The fifth tasks and the harder stalls are in lessons-more.js.
 
    Checking a code task:
      tests: [{in: [answers typed at input()], want: "exact output", after: "extra code to run"}]

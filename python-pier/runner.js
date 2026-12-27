@@ -15,7 +15,7 @@ const Runner = {
   async run(src, opts) {
     this.halt?.();
     let stopped = null, rejectAsk = null, text = '', count = 0;
-    const start = Date.now();
+    const start = Date.now(), disk = { ...opts.files };
     const halt = why => { stopped = stopped || why || 'stop'; rejectAsk?.(new Error('halt')); };
     this.halt = halt;
     const check = () => {
@@ -29,12 +29,23 @@ const Runner = {
         text += t; count += t.split('\n').length - 1; opts.print?.(t);
         if (count > 1000) stopped = 'loop';
       },
-      read: f => { if (Sk.builtinFiles?.files[f] === undefined) throw `File not found: '${f}'`; return Sk.builtinFiles.files[f]; },
+      nonreadopen: true,
+      // A pretend disk. Files are plain text in `disk`, and Skulpt asks for them by name.
+      fileopen: f => {
+        const m = f.mode.v[0], gone = !Object.hasOwn(disk, f.name);
+        if (gone && m === 'r') throw new Sk.builtin.IOError(`No such file: '${f.name}'`);
+        if (gone || m === 'w') disk[f.name] = '';
+        f.data$ = m === 'r' ? disk[f.name] : '';
+        f.lineList = f.data$.match(/[^\n]*\n|[^\n]+$/g) || [];
+      },
+      filewrite: (f, t) => { disk[f.name] += Sk.ffi.remapToJs(t); },
+      read: f => { if (!/^(src|\.)/.test(f)) return ''; if (Sk.builtinFiles?.files[f] === undefined) throw `File not found: '${f}'`; return Sk.builtinFiles.files[f]; },
       inputfunTakesPrompt: true,
       inputfun: p => new Promise((res, rej) => { rejectAsk = rej; opts.ask(p).then(res, rej); }),
     });
     if (opts.turtle) Sk.TurtleGraphics = { target: opts.turtle, width: opts.size, height: opts.size, worldWidth: 400, worldHeight: 400 };
     let err = null;
+    Sk.inBrowser = false; // otherwise open() looks for page elements
     try {
       await Sk.misceval.asyncToPromise(() => Sk.importMainWithBody('main', false, src, true), { '*': check });
       if (stopped) err = { kind: stopped };
@@ -42,13 +53,13 @@ const Runner = {
       err = stopped ? { kind: stopped } : e?.kind ? e : explain(e, src);
     }
     if (this.halt === halt) this.halt = null;
-    return { text, err, lines: text.replace(/\s+$/, '').split('\n').map(l => l.trimEnd()) };
+    return { text, err, disk, lines: text.replace(/\s+$/, '').split('\n').map(l => l.trimEnd()) };
   },
 
   /* Runs with ready-made answers instead of asking. */
-  test(src, answers = []) {
+  test(src, answers = [], files) {
     const left = [...answers];
-    return this.run(src, { limit: 4000, ask: () => left.length ? Promise.resolve(left.shift()) : Promise.reject({ kind: 'input' }) });
+    return this.run(src, { limit: 4000, files, ask: () => left.length ? Promise.resolve(left.shift()) : Promise.reject({ kind: 'input' }) });
   },
 };
 
@@ -64,20 +75,23 @@ function explain(e, src) {
   if (/Syntax|Indentation|Token|Parse/.test(type) || /bad input|EOF/.test(raw)) {
     // Skulpt often reports the line after the real mistake, so look at the lines up to it.
     const last = line || rows.length;
+    let depth = 0, openAt = 0; // brackets can span lines, so judge them over the whole program
+    const net = b => (b.match(/[([{]/g) || []).length - (b.match(/[)\]}]/g) || []).length;
     for (let i = 0; i < Math.min(last, rows.length); i++) {
       const b = bare(rows[i]), n = i + 1;
       if (/["']/.test(b.replace(/""/g, '')) && !/"""|'''/.test(rows[i])) return say('A string is missing one of its speech marks. You need one at each end.', n);
       if (/^\s*(if|elif|while)\b.*[^=!<>]=[^=]/.test(b)) return say('To compare two things you need ==. A single = stores a value.', n);
-      if (/^\s*(if|elif|else|for|while|def)\b/.test(b) && !/:\s*(\S.*)?$/.test(b)) return say(`This line needs a colon : at the end.`, n);
-      if (/^\s*(if|elif|else|for|while|def)\b.*:\s*$/.test(b)) {
+      if (/^\s*(if|elif|else|for|while|def|try|except|with)\b/.test(b) && !/:\s*(\S.*)?$/.test(b)) return say(`This line needs a colon : at the end.`, n);
+      if (/^\s*(if|elif|else|for|while|def|try|except|with)\b.*:\s*$/.test(b)) {
         const next = rows.slice(i + 1).find(r => r.trim() && !/^\s*#/.test(r));
         if (next === undefined || next.match(/^\s*/)[0].length <= rows[i].match(/^\s*/)[0].length) return say('The line after a colon needs to be indented by four spaces.', n + 1);
       }
-      const open = (b.match(/[([{]/g) || []).length - (b.match(/[)\]}]/g) || []).length;
-      if (open > 0) return say('A bracket has been opened but not closed.', n);
-      if (open < 0) return say('There is a closing bracket with no opening bracket to match.', n);
+      if (!depth && net(b) > 0) openAt = i;
+      depth += net(b);
+      if (depth < 0) return say('There is a closing bracket with no opening bracket to match.', n);
       if (/^\s*print\s+\S/.test(b) && !/^\s*print\s*[(=]/.test(b)) return say('print needs brackets, like print("hello").', n);
     }
+    if (depth > 0 && rows.slice(last).reduce((d, r) => d + net(bare(r)), depth) > 0) return say('A bracket has been opened but not closed.', openAt + 1);
     if (/indent/i.test(raw)) return say('Check the spaces at the start of this line. Lines in the same block must line up exactly.');
     return say("Python can't read this line. Look for a missing bracket, comma, colon or speech mark.");
   }
@@ -93,7 +107,8 @@ function explain(e, src) {
     return say("That kind of value can't be used this way. Check what is stored in each variable on this line.");
   }
   if (type === 'ValueError' && /int|float|literal/.test(raw)) return say('int() can only convert text that looks like a whole number, such as "12".');
-  if (type === 'IndexError') return say("There's nothing at that position in the list. Remember that lists count from 0.");
+  if (type === 'IOError') return { ...say("There's no file with that name. Check the spelling, and the .txt on the end."), raw: msg.replace('IOError', 'FileNotFoundError') };
+  if (type === 'IndexError') return say("There's nothing at that position. Remember that Python counts from 0.");
   if (type === 'KeyError') return say("That key isn't in the dictionary. Check the spelling.");
   if (type === 'ZeroDivisionError') return say("You can't divide by zero. Check the number on the bottom.");
   if (type === 'UnboundLocalError') return say('Inside a function, this variable is used before it has been given a value.');
@@ -114,7 +129,7 @@ async function mark(task, src) {
   const tests = task.tests || [{}];
   for (const t of tests) {
     const fed = t.in?.length ? `When someone types ${t.in.map(x => `"${x}"`).join(' then ')}:\n` : '';
-    const r = await Runner.test(t.after ? `${src}\nprint("@@test")\n${t.after}` : src, t.in);
+    const r = await Runner.test(t.after ? `${src}\nprint("@@test")\n${t.after}` : src, t.in, t.files || task.files);
     if (r.err?.kind === 'stop') return { ok: false, msg: 'Stopped.' };
     if (r.err?.kind === 'loop') return { ok: false, msg: 'Your program never finishes. Check what makes the loop stop.' };
     if (r.err?.kind === 'input') return { ok: false, msg: `${fed}Your program asked for more answers than expected. Count your input() lines, and check any loop knows when to stop.` };
@@ -130,6 +145,7 @@ async function mark(task, src) {
         return { ok: false, msg: `${nudge}${t.after ? `We ran ${t.after}\n` : fed}Expected:\n${quote(short(want))}\n\nYour program printed:\n${quote(short(got))}` };
       }
     }
+    for (const [name, want] of Object.entries(t.wantFile || {})) if (r.disk[name] !== want) return { ok: false, msg: `${name} should contain:\n${want}\nYours contains:\n${r.disk[name] || '(nothing)'}` };
     if (task.check) { const c = task.check(got, code); if (c !== true) return { ok: false, msg: c }; }
   }
   if (task.decoys?.some(d => src.split('\n').includes(d))) return { ok: false, msg: 'That prints the right thing, but one line is a decoy that does nothing useful. Tap it to take it out.' };

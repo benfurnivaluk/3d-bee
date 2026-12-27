@@ -6,8 +6,9 @@ try { S = { ...S, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 const tid = (s, i) => `${s.id}-${i + 1}`;
 const doneIn = s => s.tasks.filter((_, i) => S.done[tid(s, i)]).length;
+const JOBS = STALLS.reduce((a, s) => a + s.tasks.length, 0);
 const purse = () => Object.values(S.done).reduce((a, b) => a + b, 0) - S.spent;
-const nextUp = () => { for (const s of STALLS) for (let i = 0; i < 4; i++) if (!S.done[tid(s, i)]) return { s, i }; return null; };
+const nextUp = () => { for (const s of STALLS) for (let i = 0; i < s.tasks.length; i++) if (!S.done[tid(s, i)]) return { s, i }; return null; };
 const showPurse = () => { $('#purse').textContent = purse(); };
 const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -74,6 +75,7 @@ function terminal(el, onLines) {
       f.onsubmit = e => { e.preventDefault(); f.remove(); add(q); add(i.value + '\n', 'em'); res(i.value); };
     }),
     done() { $('form', el)?.remove(); },
+    saved(now, was = {}) { for (const f in now) if (now[f] !== was[f]) add(`[${f} now contains]\n${now[f] || '(nothing)'}\n`, 'em'); },
   };
 }
 function errorHTML(e) {
@@ -92,24 +94,27 @@ function runButton(getSrc, term, say, flag, extra = {}) {
     const r = await Runner.run(getSrc(), { print: term.print, ask: term.ask, ...extra.opts?.() });
     if (!btn.isConnected) return; // left the page; route() has already reset busy
     busy = false;
-    term.done(); btn.textContent = 'Run'; $('#check')?.removeAttribute('disabled');
+    term.done(); term.saved(r.disk, extra.opts?.().files); btn.textContent = 'Run'; $('#check')?.removeAttribute('disabled');
     if (r.err) { say.innerHTML = errorHTML(r.err); flag?.(r.err.line); say.scrollIntoView({ block: 'nearest' }); }
-    extra.after?.(r);
   };
 }
 
 /* ---------- Home ---------- */
 function home() {
-  const n = nextUp(), any = Object.keys(S.done).length;
+  const n = nextUp(), any = Object.keys(S.done).length, near = STALLS.filter(s => !s.far), far = STALLS.filter(s => s.far), here = (n?.s || STALLS.at(-1)).id;
+  const list = l => `<ul class="stops">${l.map(s => `<li><a href="#${s.id}"><svg viewBox="0 0 120 84" aria-hidden="true" style="background:${s.hue}">${PROPS[s.id]}</svg><div><b>${s.name}</b><span>${s.topic}</span><i>${doneIn(s)} of ${s.tasks.length} done</i></div></a></li>`).join('')}</ul>`;
   main.innerHTML = `<section class="hero"><div class="top"><div><h1>${n ? 'Learn Python on the pier' : 'You run the whole pier!'}</h1>
-    <p>${n ? 'Run eight seaside stalls with real code. Earn tickets. Dress up a snake.' : 'All 32 jobs done. Head for the beach and build something of your own.'}</p></div>
+    <p>${n ? `${STALLS.length} seaside stalls and ${JOBS} jobs, all run with real code. Earn tickets. Dress up a snake.` : `All ${JOBS} jobs done. Head for the beach and build something of your own.`}</p></div>
     <div>${n ? `<a class="btn go" href="#${tid(n.s, n.i)}">${any ? `Carry on at ${n.s.name}` : 'Start at the Rock shop'}</a>` : ''}<a class="btn sunny" href="#beach">Code on the beach</a></div></div>
-    <div class="wide">${pier(doneIn, (n?.s || STALLS[7]).id, S.worn)}</div></section>
-  <section class="band sea"><h2>Pick a stall</h2><ul class="stops">${STALLS.map(s => `<li><a href="#${s.id}"><svg viewBox="0 0 120 84" aria-hidden="true" style="background:${s.hue}">${PROPS[s.id]}</svg><div><b>${s.name}</b><span>${s.topic}</span><i>${doneIn(s)} of 4 done</i></div></a></li>`).join('')}</ul></section>
+    <div class="wide">${pier(near, doneIn, here, S.worn)}</div></section>
+  <section class="band sea"><h2>Pick a stall</h2>${list(near)}</section>
+  <section class="hero"><div class="top"><div><h2>The far end</h2><p>Trickier stuff, all the way up to GCSE searching and sorting. Best once you're happy with the first eight stalls.</p></div></div>
+    <div class="wide">${pier(far, doneIn, here, S.worn, true)}</div></section>
+  <section class="band sea"><h2>Stalls at the far end</h2>${list(far)}</section>
   <section class="band" id="prizes"><h2>Prize counter</h2><div class="shop"></div></section>
   <section class="band teach"><h2>For teachers</h2><div class="cols">
-    <div><h3>What it covers</h3><p>The Python basics taught in KS3 computing and needed for GCSE computer science: output, variables, input, casting, arithmetic, selection, iteration, lists and functions.</p></div>
-    <div><h3>How each stall works</h3><p>Pupils change a working program, predict what another will print, fix or rebuild one, then write their own. Hints come one at a time. Stalls can be done in any order.</p></div>
+    <div><h3>What it covers</h3><p>The first eight stalls cover the Python basics taught in KS3 computing. The far end goes on to the harder parts of GCSE computer science: string handling, Boolean logic, validation, dictionaries, 2D lists, searching, sorting and files.</p></div>
+    <div><h3>How each stall works</h3><p>Pupils change a working program, predict what another will print, fix or rebuild one, then write their own. The fifth job is worded like an exam question. These are our own questions, not past papers. Hints come one at a time. Stalls can be done in any order.</p></div>
     <div><h3>Privacy and shared computers</h3><p>There are no accounts and nothing pupils type is sent anywhere. Progress is kept in this browser only, so clear it between pupils who share a machine.</p><button id="reset">Clear all progress</button></div></div></section>`;
   shop();
   const r = $('#reset');
@@ -117,8 +122,10 @@ function home() {
     if (r.dataset.sure) { S = { done: {}, code: {}, sketch: {}, spent: 0, owned: [], worn: [] }; save(); showPurse(); home(); scrollTo(0, 0); }
     else { r.dataset.sure = 1; r.textContent = 'Really clear it? Press again'; setTimeout(() => { delete r.dataset.sure; r.textContent = 'Clear all progress'; }, 5000); }
   };
-  const w = $('.wide'), at = n ? STALLS.indexOf(n.s) : 7;
-  w.scrollLeft = (26 + at * 175 + 81) / 1440 * w.scrollWidth - w.clientWidth / 2;
+  document.querySelectorAll('.wide').forEach((w, k) => {
+    const at = [near, far][k].findIndex(s => s.id === here);
+    if (at >= 0) w.scrollLeft = (26 + at * 175 + 81) / 1440 * w.scrollWidth - w.clientWidth / 2;
+  });
 }
 function shop() {
   $('.shop').innerHTML = `<svg viewBox="0 -20 200 220" role="img" aria-label="Pip the python${S.worn.length ? ' wearing ' + S.worn.map(id => PRIZES.find(p => p.id === id).name.toLowerCase()).join(' and ') : ''}">${pip(S.worn, S.worn.length > 0)}</svg>
@@ -142,8 +149,8 @@ function stall(s, i) {
   const t = s.tasks[i], id = tid(s, i), code = t.type === 'code';
   main.innerHTML = `<div class="stage" style="--hue:${s.hue}${s.scene ? `;--scene:${s.scene}` : ''}"><section class="brief">
     <ol class="steps">${s.tasks.map((x, k) => `<li><a href="#${tid(s, k)}" class="${S.done[tid(s, k)] ? 'done' : ''}" ${k === i ? 'aria-current="step"' : ''} aria-label="Job ${k + 1}: ${esc(x.title)}${S.done[tid(s, k)] ? ', done' : ''}">${k + 1}</a></li>`).join('')}</ol>
-    <p class="where">${s.name}: ${s.topic.toLowerCase()}</p><h1>${t.title}</h1>${t.learn}
-    <div class="task">${t.type === 'predict' ? '<p>Read the program. What will it print? Decide before you run it.</p>' : t.task.includes('<pre') || t.task.includes('<ul') ? t.task : `<p>${t.task}</p>`}</div>
+    <p class="where">${s.name}: ${s.topic[0].toLowerCase() + s.topic.slice(1)}${i === 4 ? '. Exam style' : ''}</p><h1>${t.title}</h1>${t.learn}
+    <div class="task">${t.type === 'predict' ? '<p>Read the program. What will it print? Decide before you run it.</p>' : t.task.includes('<pre') || t.task.includes('<ul') ? t.task : `<p>${t.task}</p>`}${Object.entries(t.files || {}).map(([f, x]) => `<p class="file">${esc(f)}</p><pre>${esc(x)}</pre>`).join('')}</div>
     ${t.hints ? '<div class="help"><div id="hints" aria-live="polite"></div><button id="hint">Give me a hint</button></div>' : ''}</section>
     <section class="bench"><div class="view"></div>
     ${code ? editorHTML : t.type === 'predict' ? `<pre class="show">${paint(t.code)}</pre><div class="pick">${t.options.map((o, k) => `<button data-pick="${k}">${esc(o)}</button>`).join('')}</div>${t.note ? `<p style="padding:0 16px">${t.note}</p>` : ''}`
@@ -163,7 +170,7 @@ function stall(s, i) {
     if (motion()) for (let k = 0; k < 26; k++) { const b = document.createElement('i'); b.className = 'bit'; b.style.cssText = `left:${Math.random() * 100}%;background:${['#ffd23f', '#fff', '#43bd70', '#e8316b'][k % 4]};animation-delay:${Math.random() * .5}s`; view.append(b); }
     const later = s.tasks.findIndex((_, k) => k > i && !S.done[tid(s, k)]), n = later >= 0 ? { s, i: later } : nextUp();
     say.className = 'say ok';
-    say.innerHTML = `<h2>${doneIn(s) === 4 && first ? `${s.name} is yours!` : 'Spot on!'}</h2><p>${note || ''}${first ? ` You earned ${pay} tickets.` : ''}</p>${n ? `<a class="btn go" href="#${tid(n.s, n.i)}">${n.s === s ? 'Next job' : `On to ${n.s.name}`}</a>` : '<a class="btn go" href="#pier">Back to the pier</a>'}`;
+    say.innerHTML = `<h2>${doneIn(s) === s.tasks.length && first ? `${s.name} is yours!` : 'Spot on!'}</h2><p>${note || ''}${first ? ` You earned ${pay} tickets.` : ''}</p>${n ? `<a class="btn go" href="#${tid(n.s, n.i)}">${n.s === s ? 'Next job' : `On to ${n.s.name}`}</a>` : '<a class="btn go" href="#pier">Back to the pier</a>'}`;
     say.scrollIntoView({ block: 'nearest', behavior: motion() ? 'smooth' : 'auto' });
   };
 
@@ -197,15 +204,15 @@ function stall(s, i) {
       const src = get();
       if (!src.trim()) { say.className = 'say'; say.innerHTML = '<p>There is no code to check yet.</p>'; return; }
       busy = true; $('#check').disabled = $('#run').disabled = true; ed?.flag(0);
-      const r = await mark(t, src), shown = r.ok ? await Runner.test(src, t.tests?.[0].in) : null;
+      const r = await mark(t, src), shown = r.ok ? await Runner.test(src, t.tests?.[0].in, t.files) : null;
       if (!view.isConnected) return;
       busy = false;
       $('#check').disabled = $('#run').disabled = false;
-      if (r.ok) { term.clear(); term.print(shown.text); win('', shown.lines); }
+      if (r.ok) { term.clear(); term.print(shown.text); term.saved(shown.disk, t.files); win('', shown.lines); }
       else { say.className = 'say'; say.innerHTML = r.err ? errorHTML(r.err) : `<pre>${esc(r.msg)}</pre>`; ed?.flag(r.err?.line); say.scrollIntoView({ block: 'nearest' }); }
     };
   }
-  runButton(get, term, say, n => ed?.flag(n));
+  runButton(get, term, say, n => ed?.flag(n), { opts: () => ({ files: t.files }) });
   const h = $('#hint');
   if (h) h.onclick = () => {
     const box = $('#hints'), p = document.createElement(used < t.hints.length ? 'p' : 'pre');
@@ -233,15 +240,27 @@ function beach() {
   if (!easel.hidden) $('#run').click();
 }
 
-/* ---------- Routes: #pier, #prizes, #beach, #rock, #rock-2 ---------- */
+/* ---------- Cheat sheet ---------- */
+function cheats() {
+  main.innerHTML = `<section class="band"><h1>Python cheat sheet</h1><p>Every bit of Python on the pier, on one page. It's fine to look things up. Programmers do it all day.</p>
+    <p><label for="find">Find </label><input id="find" type="search" autocomplete="off" placeholder="loop, len, input"></p><p id="none" role="status"></p>
+    <div class="cheats">${CHEATS.map(([h, c, n]) => `<article><h2>${h}</h2><pre>${paint(c)}</pre>${n ? `<p>${esc(n)}</p>` : ''}</article>`).join('')}</div></section>`;
+  $('#find').oninput = e => {
+    const q = e.target.value.trim().toLowerCase(); let n = 0;
+    document.querySelectorAll('.cheats article').forEach((a, i) => { a.hidden = q && !CHEATS[i].join(' ').toLowerCase().includes(q); n += !a.hidden; });
+    $('#none').textContent = n ? '' : 'Nothing matches that. Try a shorter word.';
+  };
+}
+
+/* ---------- Routes: #pier, #prizes, #cheats, #beach, #rock, #rock-2 ---------- */
 let homeUp = false;
 function route() {
   const h = location.hash.slice(1), [a, b] = h.split('-'), s = STALLS.find(x => x.id === a);
   if (!(homeUp && h === 'prizes')) {
     Runner.halt?.('stop'); busy = false;
-    if (s) { const i = b ? Math.min(4, Math.max(1, +b || 1)) - 1 : Math.max(0, s.tasks.findIndex((_, k) => !S.done[tid(s, k)])); stall(s, i); }
-    else if (h === 'beach') beach(); else home();
-    homeUp = !s && h !== 'beach';
+    if (s) { const i = b ? Math.min(s.tasks.length, Math.max(1, +b || 1)) - 1 : Math.max(0, s.tasks.findIndex((_, k) => !S.done[tid(s, k)])); stall(s, i); }
+    else if (h === 'beach') beach(); else if (h === 'cheats') cheats(); else home();
+    homeUp = !s && h !== 'beach' && h !== 'cheats';
     scrollTo(0, 0);
   }
   if (h === 'prizes') $('#prizes').scrollIntoView();
