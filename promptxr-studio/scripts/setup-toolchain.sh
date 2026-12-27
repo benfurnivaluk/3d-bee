@@ -45,7 +45,7 @@ install_vendors() {
 }
 install_android() {
   local sdk="$DIR/android-sdk"
-  [ -d "$sdk/build-tools/$ANDROID_BUILD_TOOLS" ] && [ -d "$sdk/platforms/android-$ANDROID_PLATFORM" ] && [ -d "$sdk/platform-tools" ] && return
+  [ -d "$sdk/build-tools/$ANDROID_BUILD_TOOLS" ] && [ -d "$sdk/build-tools/$GRADLE_BUILD_TOOLS" ] && [ -d "$sdk/platforms/android-$ANDROID_PLATFORM" ] && [ -d "$sdk/platform-tools" ] && return
   if [ ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
     fetch "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_BUILD}_latest.zip" cmdline.zip
     echo "$CMDLINE_TOOLS_SHA256  $TMP/cmdline.zip" | sha256sum -c - >/dev/null
@@ -54,7 +54,7 @@ install_android() {
   fi
   echo "Installing the Android SDK. Continuing accepts Google's SDK licences: https://developer.android.com/studio/terms"
   (yes || true) | "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" --licenses >/dev/null 2>&1 || true
-  "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" "platform-tools" "build-tools;$ANDROID_BUILD_TOOLS" "platforms;android-$ANDROID_PLATFORM" >/dev/null 2>"$TMP/sdk.log" || { cat "$TMP/sdk.log" >&2; exit 1; }
+  "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" "platform-tools" "build-tools;$ANDROID_BUILD_TOOLS" "build-tools;$GRADLE_BUILD_TOOLS" "platforms;android-$ANDROID_PLATFORM" >/dev/null 2>"$TMP/sdk.log" || { cat "$TMP/sdk.log" >&2; exit 1; }
   echo "Android SDK installed"
 }
 

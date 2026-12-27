@@ -107,6 +107,9 @@ app.get('/api/share/:token/files/:folder/:file', (req, res) => {
 const dist = join(ROOT, 'apps/web/dist');
 app.use('/assets', express.static(join(dist, 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }));
 app.get('/share/:token', (_req, res) => { res.sendFile(join(dist, 'index.html')); });
+app.get('/icon.svg', (_req, res) => { res.sendFile(join(dist, 'icon.svg')); });
+/** For container health checks: needs no password and tells nothing. */
+app.get('/api/health', (_req, res) => { res.json({ ok: true }); });
 app.use((req, res, next) => {
   if (!config.password) return next();
   const [scheme, value] = (req.headers.authorization ?? '').split(' ');

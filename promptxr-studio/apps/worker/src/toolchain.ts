@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 export const ROOT = resolve(import.meta.dirname, '../../..');
 export const VERSIONS = Object.fromEntries(
   readFileSync(join(ROOT, 'toolchain.env'), 'utf8').split('\n').filter((l) => /^\w+=/.test(l)).map((l) => l.split('=') as [string, string]),
-) as Record<'GODOT_VERSION' | 'GODOT_CHANNEL' | 'VENDORS_VERSION' | 'ANDROID_PLATFORM' | 'ANDROID_BUILD_TOOLS' | 'QUEST_MIN_SDK' | 'QUEST_TARGET_SDK', string>;
+) as Record<'GODOT_VERSION' | 'GODOT_CHANNEL' | 'VENDORS_VERSION' | 'ANDROID_PLATFORM' | 'ANDROID_BUILD_TOOLS' | 'GRADLE_BUILD_TOOLS' | 'QUEST_MIN_SDK' | 'QUEST_TARGET_SDK', string>;
 
 export type Channel = 'development' | 'release';
 export interface Check { name: string; ok: boolean; detail: string; fix?: string }
@@ -67,6 +67,7 @@ export function doctor(): Check[] {
   add('Android SDK', () => {
     need(paths.sdk, 'The Android SDK');
     need(buildTool('apksigner'), `Build tools ${VERSIONS.ANDROID_BUILD_TOOLS}`);
+    need(join(paths.sdk, 'build-tools', VERSIONS.GRADLE_BUILD_TOOLS), `Build tools ${VERSIONS.GRADLE_BUILD_TOOLS}`);
     need(join(paths.sdk, 'platforms', `android-${VERSIONS.ANDROID_PLATFORM}`), `Android platform ${VERSIONS.ANDROID_PLATFORM}`);
     need(join(paths.sdk, 'platform-tools/adb'), 'Platform tools');
     return `platform ${VERSIONS.ANDROID_PLATFORM}, build tools ${VERSIONS.ANDROID_BUILD_TOOLS}`;

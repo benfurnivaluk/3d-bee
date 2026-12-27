@@ -268,3 +268,18 @@ describe('builds', () => {
     for (const f of ['README.md', 'ASSETS.md', 'build-apk.sh', 'setup-toolchain.sh', 'toolchain.env', 'project.godot', 'experience/experience.json', 'experience/assets/lib_globe.glb', 'export_presets.cfg']) expect(names).toContain(`/${f}\n`);
   });
 });
+
+describe('sign-in', () => {
+  it('protects everything except health checks and shared previews', async () => {
+    const { config } = await import('../src/config.ts');
+    config.password = 'open sesame';
+    try {
+      const status = async (path: string, password?: string) => (await fetch(`${base}${path}`, { headers: password ? { authorization: `Basic ${Buffer.from(`me:${password}`).toString('base64')}` } : {} })).status;
+      expect(await status('/api/health')).toBe(200);
+      for (const path of ['/', '/api/projects', '/api/status', '/files/uploads/x.png']) expect(await status(path)).toBe(401);
+      expect(await status('/api/projects', 'wrong')).toBe(401);
+      expect(await status('/api/projects', 'open sesame')).toBe(200);
+      expect(await status('/api/share/not-a-token')).toBe(404);
+    } finally { config.password = ''; }
+  });
+});

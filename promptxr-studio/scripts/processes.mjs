@@ -14,7 +14,9 @@ export function run(name, args, extra = {}) {
   return child;
 }
 export function stopAll(code = 0) { for (const c of running) if (c.exitCode === null) c.kill('SIGTERM'); setTimeout(() => process.exit(code), 300); }
-for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => stopAll());
+for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => stopAll());
+// Whatever ends this process, for example a closed terminal, nothing is left running.
+process.on('exit', () => { for (const c of running) if (c.exitCode === null) c.kill('SIGTERM'); });
 
 /** The server and the worker on this computer share a token that is made for this run. */
 export function studio({ worker = true } = {}) {

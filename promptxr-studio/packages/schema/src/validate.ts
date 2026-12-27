@@ -169,7 +169,7 @@ export function validateExperience(doc: Experience): Issue[] {
       if (o.type === 'model' && assets.get(o.assetId)?.placeholder) add('warning', 'placeholder', `"${o.name}" is a temporary placeholder.`, 'Replace it with a library model or upload your own.', where);
     }
     if (!s.walkAreas.length) add('warning', 'no_walk_area', `Visitors cannot move around in "${s.name}".`, 'Add a walkable area, or keep it for a fully seated scene.', at);
-    else if (!isWalkable(s, s.player.position[0], s.player.position[2])) add('error', 'start_outside', `The starting position in "${s.name}" is outside every walkable area.`, 'Move the starting position, or extend the walkable area.', at);
+    else if (!isWalkable(s, s.player.position[0], s.player.position[2])) add('error', 'start_outside', `The starting point in "${s.name}" is outside every walkable area.`, 'Move the starting point, or extend the walkable area.', at);
 
     const stats = sceneStats(doc, s);
     const budget = budgetFor(doc);
@@ -188,7 +188,7 @@ export function validateExperience(doc: Experience): Issue[] {
     const label = `"${r.name || 'An interaction'}"`;
     const src = r.when.sourceId;
     if (r.when.event === 'scene_started') { if (!src || !sceneIds.has(src)) add('error', 'rule_source', `${label} starts from a scene that no longer exists.`, 'Edit or delete the interaction.', where); }
-    else if (r.when.event === 'objective_completed') { if (!src || !objectiveIds.has(src)) add('error', 'rule_source', `${label} waits for an objective that no longer exists.`, 'Edit or delete the interaction.', where); }
+    else if (r.when.event === 'objective_completed') { if (!src || !objectiveIds.has(src)) add('error', 'rule_source', `${label} waits for a goal that no longer exists.`, 'Edit or delete the interaction.', where); }
     else if (r.when.event !== 'experience_completed') {
       const hit = src ? objects.get(src) : undefined;
       if (!hit) add('error', 'rule_source', `${label} starts from an object that no longer exists.`, 'Edit or delete the interaction.', where);
@@ -200,7 +200,7 @@ export function validateExperience(doc: Experience): Issue[] {
     for (const a of r.then) {
       if (a.action === 'play_sound') needAsset(a.assetId, 'audio', label, where);
       else if (a.action === 'go_to_scene') { if (!sceneIds.has(a.sceneId)) add('error', 'rule_target', `${label} goes to a scene that no longer exists.`, 'Choose another scene.', where); else if (r.enabled) reached.add(a.sceneId); }
-      else if (a.action === 'complete_objective') { if (!objectiveIds.has(a.objectiveId)) add('error', 'rule_target', `${label} completes an objective that no longer exists.`, 'Choose another objective.', where); else if (r.enabled) completable.add(a.objectiveId); }
+      else if (a.action === 'complete_objective') { if (!objectiveIds.has(a.objectiveId)) add('error', 'rule_target', `${label} completes a goal that no longer exists.`, 'Choose another goal.', where); else if (r.enabled) completable.add(a.objectiveId); }
       else if ('targetId' in a) {
         const t = objects.get(a.targetId);
         if (!t) add('error', 'rule_target', `${label} acts on an object that no longer exists.`, 'Choose another object.', where);
@@ -209,7 +209,7 @@ export function validateExperience(doc: Experience): Issue[] {
       }
     }
   }
-  for (const o of doc.objectives) if (o.required && !completable.has(o.id)) add('warning', 'objective_unreachable', `Nothing completes the objective "${o.title}".`, 'Add an interaction with the action "Complete an objective".');
+  for (const o of doc.objectives) if (o.required && !completable.has(o.id)) add('warning', 'objective_unreachable', `Nothing completes the goal "${o.title}".`, 'Add an interaction with the action "Complete a goal".');
   for (const s of doc.scenes) if (!reached.has(s.id)) add('warning', 'scene_unreachable', `Visitors have no way to reach "${s.name}".`, 'Add a button that goes to this scene.', { sceneId: s.id });
   return issues;
 }

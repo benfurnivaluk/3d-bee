@@ -3,7 +3,7 @@
 FROM node:22-bookworm-slim AS base
 WORKDIR /studio
 ENV NODE_ENV=production
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY packages/schema/package.json packages/schema/
 COPY packages/scene/package.json packages/scene/
 COPY apps/web/package.json apps/web/
