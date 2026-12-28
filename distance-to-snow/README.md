@@ -2,7 +2,7 @@
 
 How far away is the nearest snow, mountains included? Pick a town or a peak, or use your location, and the site gives the distance and direction to snow on the ground now, or to likely snow on each of the next seven days. The map shows depth or chance for the whole world.
 
-It is a plain static site: no build step, API keys or server code. A visitor's location is never sent anywhere.
+It is a plain static site: no build step, API keys or server code. A visitor's location stays in their browser unless they choose "By road".
 
 ## Run it
 
@@ -38,6 +38,10 @@ It reads about 1.5 GB and takes a minute or two. It also updates `tools/season.n
 | Distance | Great circle to the nearest qualifying summit, or centre of a 0.25° land square, whichever is closer |
 
 A square is roughly 25 km across. Only its highest point is treated as a summit, so lower hills nearby can hold snow a little closer than shown.
+
+### By road
+
+Tapping "By road" sends the visitor's place (rounded to about 1 km) and up to 45 snowy places to the public OSRM server at `routing.openstreetmap.de`, then asks for the shortest route. The page keeps to its published limit of one request a second and shows the required credits. That server is run by volunteers (FOSSGIS), forbids heavy use and makes no promises: for a busy or commercial site, run your own OSRM or use a paid service, and change `ROUTER` in `app.js`.
 
 ### Check against the satellite
 

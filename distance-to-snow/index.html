@@ -29,10 +29,12 @@
     <div id="under"><button id="locate" type="button">Use my location</button><span id="note" role="status"></span></div>
 
     <div id="answer" aria-live="polite">
-      <p id="lead">Fetching the snow map</p>
+      <div id="top"><p id="lead">Fetching the snow map</p>
+        <div id="mode" role="group" aria-label="Measure" hidden><button type="button" data-m="line" aria-pressed="true">Straight line</button><button type="button" data-m="road" aria-pressed="false">By road</button></div></div>
       <p id="hero"><strong id="far">Snow</strong><span id="unit"></span><svg id="arrow" viewBox="0 0 48 48" aria-hidden="true" hidden><path d="M24 3 43 24H30v21H18V24H5z"/></svg></p>
       <p id="what"></p>
       <p id="other"></p>
+      <p id="roadnote" hidden>Your place, to about 1 km, goes to <a href="https://routing.openstreetmap.de/about.html">FOSSGIS routing</a>. Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, routed by <a href="https://project-osrm.org/">OSRM</a>. <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a></p>
     </div>
 
     <p id="dayhead"></p>
@@ -53,8 +55,9 @@
       <p>Those forecasts describe the average ground in squares about 25 km wide, which flattens mountains. So wherever a summit stands well above its square, <span id="tops"></span> of them worldwide, the air is cooled by 6.5 °C for every 1,000 m of extra height, and the rain and snow are worked out again at that temperature.</p>
       <p>Snow lying on the tops is a running total of this season’s snowfall and melting. It is an estimate: wind, avalanches and shade are left out, so depths can be well off, most of all on tropical peaks and glaciers.</p>
       <p>North of the equator it is checked against the daily US satellite snow map, which is about 1 km sharp. Where the satellite sees bare ground, a top only counts with an estimated 20 cm or more, and the page says so. When this was tested on 28 December 2026, the estimate and the satellite agreed on 9 in 10 mountain squares.</p>
-      <p>Lower hills between a summit and its valley can hold snow too, so the nearest snow may be a little closer than shown. Distances are straight lines.</p>
-      <p>Your location stays in this browser. Don’t use this page for avalanche or mountain safety decisions.</p>
+      <p>Lower hills between a summit and its valley can hold snow too, so the nearest snow may be a little closer than shown. </p>
+      <p>“By road” compares the driving distance to up to 45 snowy places around you and picks the shortest. Driving times ignore traffic, snow and winter road closures, so check locally before you set off.</p>
+      <p>Your location stays in this browser unless you choose “By road”. That sends it, rounded to about 1 km, to a routing server run by FOSSGIS, which logs requests. Don’t use this page for avalanche or mountain safety decisions.</p>
       <p id="stamp"></p>
       <p>Contains modified <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF open data</a> and <a href="https://www.geonames.org/">GeoNames</a> places, both <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Satellite snow: <a href="https://nsidc.org/data/g02156">US National Ice Center, IMS</a>. Heights: USGS GMTED2010. Outlines: Natural Earth.</p>
     </details>
