@@ -465,10 +465,15 @@ function render(refit) {
       if (road.top != null || road.walk > 10) notes.push(road.walk < 1 ? 'The road runs close to the top.' : `The road ends ${walked(road.walk)} short of the ${road.top != null ? 'top' : 'snow'}.`);
       if (view < 0 && road.top != null && peaks[road.top].sat === false) notes.push(`Snow estimated from this season’s weather; the satellite hadn’t picked it up on ${dateOf(meta.satellite)}.`);
       notes.push(`Nearest in a straight line: ${far(hit.km).toLowerCase()}, ${site(hit)}.`);
-    } else notes.unshift(roadState === undefined ? 'Working out the roads… Straight line for now.' : roadState === 'error' ? 'Couldn’t reach the road service, so this is the straight line.' : 'No road route to snow found, so this is the straight line.');
+    } else notes.unshift(roadState === undefined ? 'Working out the roads… Straight line for now.' : roadState === 'error' ? 'Road distances aren’t available here right now, so this is the straight line. The link below opens the drive in Google Maps.' : 'No road route to snow found, so this is the straight line.');
   }
   $('other').textContent = notes.join(' ');
-  $('roadnote').hidden = !byRoad || !hit?.km;
+  $('roadnote').hidden = !byRoad || !hit?.km || roadState === 'error';
+  $('drive').hidden = !byRoad || !hit?.km || roadState === undefined || roadState === null;
+  if (!$('drive').hidden) {
+    const to = road ? [road.end[1], road.end[0]] : [hit.lat, hit.lon];
+    $('drivelink').href = `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${me.lat.toFixed(2)},${me.lon.toFixed(2)}&destination=${to.map(v => v.toFixed(4)).join(',')}`;
+  }
 
   $('dayhead').textContent = own !== null ? `Snow lying, then the chance of new snow, on ${me.name}` : `Snow lying, then the chance of new snow, in ${me.name}`;
   // surer days are set heavier and wider

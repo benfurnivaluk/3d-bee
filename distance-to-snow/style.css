@@ -38,6 +38,9 @@ select{font-size:16px;color:var(--soft);background:var(--bg);text-align:right}
 #mode[hidden]{display:none}
 #mode button{font-size:16px;color:var(--soft);box-shadow:inset 0 0 transparent;border-bottom:3px solid transparent}
 #mode button[aria-pressed=true]{color:var(--ink);font-weight:700;border-bottom-color:var(--accent)}
+#drive{margin:6px 0 0}
+#drive[hidden]{display:none}
+#drivelink{display:inline-block;padding:10px 0;font-size:17px;font-weight:700;text-underline-offset:4px}
 #roadnote{font-size:14px;color:var(--soft);margin:8px 0 0}
 #roadnote[hidden]{display:none}
 #hero{display:flex;align-items:flex-end;gap:12px;margin:0;height:auto}
