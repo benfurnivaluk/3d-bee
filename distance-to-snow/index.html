@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Distance to snow</title>
-<meta name="claude:search" content="A world snow map that says how far you are from the nearest snow. Pick a town or use your location, then see snow on the ground now or the chance of snow on each of the next seven days. White on green land shows where snow is likely; a sign gives distance and direction. A snow finder, snow tracker and snow forecast map.">
-<meta name="description" content="How far is the nearest snow? Snow on the ground now and the chance of snow for the week ahead, anywhere in the world.">
+<meta name="claude:search" content="A world snow map that says how far you are from the nearest snow, mountains included. Pick a town or a peak, or use your location, then see snow lying now or the chance of snow on each of the next seven days. Very large type gives the distance as a sentence beside a map where whiter land means more snow. A snow finder, snow tracker, mountain snow report and forecast map.">
+<meta name="description" content="How far is the nearest snow? Snow on the ground now and the chance of snow for the week ahead, in towns and on mountain tops worldwide.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2312343b'/%3E%3Cpath d='M16 5v22M6.5 10.5l19 11M25.5 10.5l-19 11' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="style.css">
@@ -22,40 +22,41 @@
       </select>
     </header>
 
-    <div id="where">
-      <div id="find">
-        <input id="search" type="search" placeholder="Town or city" aria-label="Your town or city" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="matches" aria-autocomplete="list">
-        <ul id="matches" role="listbox" hidden></ul>
-      </div>
-      <button id="locate" type="button">Use my location</button>
+    <div id="find">
+      <input id="search" type="search" placeholder="Town or mountain" aria-label="Your town, city or mountain" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="matches" aria-autocomplete="list">
+      <ul id="matches" role="listbox" hidden></ul>
     </div>
-    <p id="note" role="status"></p>
+    <div id="under"><button id="locate" type="button">Use my location</button><span id="note" role="status"></span></div>
 
-    <div id="sign" aria-live="polite">
-      <svg id="arrow" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 42 24H30v20H18V24H6z"/></svg>
-      <div><strong id="far">Loading</strong><span id="what">Fetching the snow map</span></div>
+    <div id="answer" aria-live="polite">
+      <p id="lead">Fetching the snow map</p>
+      <p id="hero"><strong id="far">Snow</strong><span id="unit"></span><svg id="arrow" viewBox="0 0 48 48" aria-hidden="true" hidden><path d="M24 3 43 24H30v21H18V24H5z"/></svg></p>
+      <p id="what"></p>
+      <p id="other"></p>
     </div>
 
-    <p id="dayhead">Chance of snow where you are</p>
+    <p id="dayhead"></p>
     <div id="days" role="group" aria-label="When"></div>
 
     <details id="detail">
       <summary>The detail</summary>
       <h2 id="barhead"></h2>
       <div id="bars"></div>
-      <h2>Your week</h2>
+      <h2>The week, low and high</h2>
       <table>
-        <thead><tr><th>Day</th><th>Any snow</th><th id="heavyhead">10 cm+</th><th>Typical fall</th><th>Could reach</th></tr></thead>
+        <thead><tr><th>Day</th><th id="herehead" colspan="2"></th><th id="tophead" colspan="2"></th></tr></thead>
         <tbody id="week"></tbody>
       </table>
-      <p id="spot"></p>
+      <p>Chance of at least <span id="onecm">1 cm</span> of new snow, then how much: the middle forecast, and the amount only 1 in 10 beats.</p>
       <h2>How it works</h2>
-      <p>The European weather centre (ECMWF) runs its forecast <span id="runs">50</span> times with slightly different starting conditions. If 30 of 50 runs give a place at least 1 cm of new snow in a day, its chance is 60%. “Likely” here means 50% or more.</p>
-      <p>“Typical fall” is the middle run. “Could reach” is the amount only 1 run in 10 beats. Days run midnight to midnight UTC.</p>
-      <p>Each point on the map is an average over about 25 km. A single high summit can hold snow the map misses, and a valley floor can be bare where the map shows white. Distances are straight lines, not road miles. Glaciers count as snow.</p>
+      <p>The European weather centre (ECMWF) runs its forecast <span id="runs">50</span> times with slightly different starting conditions. If 30 of 50 runs bring a place at least 1 cm of new snow in a day, its chance is 60%. “Likely” means 50% or more. Days run midnight to midnight UTC.</p>
+      <p>Those forecasts describe the average ground in squares about 25 km wide, which flattens mountains. So wherever a summit stands well above its square, <span id="tops"></span> of them worldwide, the air is cooled by 6.5 °C for every 1,000 m of extra height, and the rain and snow are worked out again at that temperature.</p>
+      <p>Snow lying on the tops is a running total of this season’s snowfall and melting. It is an estimate: wind, avalanches and shade are left out, so depths can be well off, most of all on tropical peaks and glaciers.</p>
+      <p>North of the equator it is checked against the daily US satellite snow map, which is about 1 km sharp. Where the satellite sees bare ground, a top only counts with an estimated 20 cm or more, and the page says so. When this was tested on 28 December 2026, the estimate and the satellite agreed on 9 in 10 mountain squares.</p>
+      <p>Lower hills between a summit and its valley can hold snow too, so the nearest snow may be a little closer than shown. Distances are straight lines.</p>
       <p>Your location stays in this browser. Don’t use this page for avalanche or mountain safety decisions.</p>
       <p id="stamp"></p>
-      <p>Contains modified <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF open data</a> and <a href="https://www.geonames.org/">GeoNames</a> places, both <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Outlines from Natural Earth.</p>
+      <p>Contains modified <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF open data</a> and <a href="https://www.geonames.org/">GeoNames</a> places, both <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Satellite snow: <a href="https://nsidc.org/data/g02156">US National Ice Center, IMS</a>. Heights: USGS GMTED2010. Outlines: Natural Earth.</p>
     </details>
   </section>
 

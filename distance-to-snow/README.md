@@ -1,6 +1,6 @@
 # Distance to snow
 
-How far away is the nearest snow? Pick a town or use your location, and the site gives the distance and direction to snow on the ground now, or to likely snow on each of the next seven days. The map shows depth or chance for the whole world.
+How far away is the nearest snow, mountains included? Pick a town or a peak, or use your location, and the site gives the distance and direction to snow on the ground now, or to likely snow on each of the next seven days. The map shows depth or chance for the whole world.
 
 It is a plain static site: no build step, API keys or server code. A visitor's location is never sent anywhere.
 
@@ -21,7 +21,7 @@ pip install -r tools/requirements.txt
 python tools/update_snow.py
 ```
 
-It downloads about 130 MB and takes under a minute. That day's forecast is usually complete by about 09:00 UTC; before then the script uses the previous day's. If nobody runs it, the site drops days as they pass, shows the date of the snow depth in place of "Lying now", and says when the forecast has run out.
+It reads about 1.5 GB and takes a minute or two. It also updates `tools/season.npz`, the running snow total for each summit: keep that file between runs (without it, the script replays the last 240 days, which adds about half a minute). That day's forecast is usually complete by about 09:00 UTC; before then the script uses the previous day's. If nobody runs it, the site drops days as they pass, shows the date of the snow depth in place of "Lying now", and says when the forecast has run out.
 
 `tools/build_static.py` rebuilds town names and outlines. It is rarely needed.
 
@@ -29,16 +29,41 @@ It downloads about 130 MB and takes under a minute. That day's forecast is usual
 
 | Shown | Source |
 | --- | --- |
-| Snow on the ground | ECMWF analysis: water content ÷ snow density. 1 cm or more counts. |
-| Chance of snow | Share of ECMWF's 50 ensemble runs with at least 1 cm of new snow that day (UTC) |
-| Typical fall / could reach | Middle run / 90th percentile run, taking 1 mm of water as 1 cm of snow |
+| Snow lying, low ground | ECMWF analysis: water content ÷ snow density. 1 cm or more counts. |
+| Snow lying, tops | Season's snowfall minus melt at summit height, assuming settled snow is 30% water. Counts if the IMS satellite map shows snow within a few km; otherwise needs 20 cm (5 cm south of the equator, where there is no satellite map). |
+| Chance of snow, low ground | Share of ECMWF's 50 ensemble runs with at least 1 cm of new snow that day (UTC) |
+| Chance of snow, tops | The same, with each six hours of rain and snow split again at summit temperature (6.5 °C colder per 1,000 m) |
+| Amounts | Middle run and 90th percentile run, taking 1 mm of water as 1 cm of snow |
 | "Likely" | 50% or more |
-| Distance | Great circle to the centre of the nearest 0.25° land square that qualifies |
+| Distance | Great circle to the nearest qualifying summit, or centre of a 0.25° land square, whichever is closer |
 
-A square is roughly 25 km across, so single summits can be missed and distances are good to about 15 km.
+A square is roughly 25 km across. Only its highest point is treated as a summit, so lower hills nearby can hold snow a little closer than shown.
 
-Data files are gzipped bytes, one layer after another, each 601 rows (90°N to 60°S) by 1440 columns (from 180°W). `snow.bin`: height (÷25 m, 255 = sea), depth, then chance for each day. `amounts.bin`: seven days each of typical fall, could reach, and chance of 10 cm. Depths and amounts are stored as `20 × log2(1 + cm)`.
+### Check against the satellite
+
+Northern Hemisphere squares with a summit, 28 December 2026: does "snow lying" match IMS, which is independent of the estimate?
+
+| | 25 km average | Summit estimate (5 cm+) |
+| --- | --- | --- |
+| Europe | 82% | 89% |
+| Western US | 80% | 81% (88% at 1 cm+) |
+| All | 93% | 92% (94% at 1 cm+) |
+
+It is one day's test. Depths have not been checked against mountain stations, and tropical peaks and glaciers are the least reliable.
+
+## Data files
+
+Gzipped bytes, one layer after another. Depths and amounts are stored as `20 × log2(1 + cm)`.
+
+- `snow.bin`: 601 rows (90°N to 60°S) × 1440 columns (from 180°W). Height (÷25 m, 255 = sea), depth, then chance for each day.
+- `amounts.bin`: same grid. Middle amount for each day, then high amount for each day.
+- `peaks.bin`: one summit per line: grid cell, latitude, longitude, height, average ground height, name.
+- `tops.bin`: one value per summit, in that order. Depth, then for each day: chance halfway up, chance on top, middle amount, high amount.
+- `seen.bin`: satellite snow, one bit per 0.05° square, 90°N to the equator.
+- `terrain.bin`: highest ground per 0.1° square, ÷35 m.
+
+`tools/build_mountains.py` rebuilds `peaks.bin` and `terrain.bin`; after running it, delete `tools/season.npz` and run the update.
 
 ## Credits
 
-Contains modified ECMWF open data (CC BY 4.0) and GeoNames data (CC BY 4.0). Outlines: Natural Earth. Map library: Leaflet. Typeface: Overpass. Keep the credit line on the page.
+Contains modified ECMWF open data (CC BY 4.0) and GeoNames data (CC BY 4.0). Satellite snow: US National Ice Center, IMS (NSIDC G02156). Heights: USGS GMTED2010. Outlines: Natural Earth. Map library: Leaflet. Typeface: Archivo. Keep the credit line on the page.

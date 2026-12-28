@@ -2,12 +2,14 @@
 const $ = id => document.getElementById(id);
 const RAD = Math.PI / 180, SEA = 255;
 const LIKELY = 50;                       // % of forecast runs that counts as "likely"
-const LYING = 1;                         // cm that counts as snow on the ground
+const LYING = 1;                         // cm that counts as snow on low ground
+const UNSEEN = 20;                       // cm a top needs when the satellite sees bare ground
+const SOUTH = 5;                         // cm a top needs where there is no satellite map
 const BARE = [104, 124, 92];
 const TONES = [[139, 154, 132], [174, 186, 174], [208, 216, 212], [233, 238, 238], [255, 255, 255]];
 const CHANCE = [10, 30, 50, 70, 90], DEEP = [1, 5, 15, 40, 100];
 
-let meta, snow, amounts, land = [], borders = [], places = [];
+let meta, snow, tops, terrain, seen, amounts, land = [], borders = [], places = [], peaks = [], peakAt;
 let days = [];                           // indexes of forecast days that are not over
 let me = null, view = -1;                // view: -1 = on the ground, otherwise a forecast day
 let units = 'km';
@@ -27,16 +29,22 @@ const dateOf = iso => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric'
 const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’'`.-]/g, ' ').toLowerCase().trim();
 const uncm = byte => 2 ** (byte / 20) - 1;
 
-function far(km, short) {
+function split(km) {
   const miles = units !== 'km', n = miles ? km / 1.609344 : km;
   const r = n < 10 ? 10 : n < 200 ? Math.round(n / 5) * 5 : Math.round(n / 10) * 10;
-  return `${n < 10 ? 'Under ' : ''}${r.toLocaleString('en-GB')} ${miles ? (short ? 'mi' : 'miles') : 'km'}`;
+  return { under: n < 10, text: r.toLocaleString('en-GB'), unit: miles ? 'miles' : 'km' };
 }
+function far(km, short) {
+  const f = split(km);
+  return `${f.under ? 'Under ' : ''}${f.text} ${short && f.unit === 'miles' ? 'mi' : f.unit}`;
+}
+const tall = m => units === 'us' ? (Math.round(m * 3.28084 / 10) * 10).toLocaleString('en-GB') + ' ft' : Math.round(m).toLocaleString('en-GB') + ' m';
 function thick(cm) {
   if (units === 'us') { const n = cm / 2.54; return n < 0.1 ? '0 in' : (n < 3 ? n.toFixed(1) : Math.round(n)) + ' in'; }
   return cm < 0.1 ? '0 cm' : (cm < 1 ? cm.toFixed(1) : Math.round(cm)) + ' cm';
 }
 const depthText = cm => cm > 500 ? 'over ' + thick(500) : thick(cm);
+const roughly = cm => cm > 500 ? depthText(cm) : 'about ' + thick(cm);
 const pct = p => p === 0 ? '0%' : p < 5 ? '<5%' : p + '%';
 
 /* ---------- the grid ---------- */
@@ -44,8 +52,22 @@ const size = () => meta.rows * meta.cols;
 const height = i => snow[i];
 const depth = i => uncm(snow[size() + i]);
 const chance = (d, i) => snow[(2 + d) * size() + i];
-const amount = (kind, d, i) => amounts ? amounts[(kind * meta.days.length + d) * size() + i] : null; // 0 middle, 1 high, 2 chance of 10 cm
+const amount = (kind, d, i) => amounts ? amounts[(kind * meta.days.length + d) * size() + i] : null; // 0 middle, 1 high
 const cellLat = r => meta.north - r * meta.step, cellLon = c => meta.west + c * meta.step;
+
+/* The tops: one summit per square. Layers are depth, then for each day the chance halfway up,
+   the chance on top, the middle amount on top and the high amount on top. */
+const topLayer = (kind, d, p) => tops[(1 + kind * meta.days.length + d) * peaks.length + p];
+const topDepth = p => uncm(tops[p]);
+const seenAt = (r, c) => { const i = r * 7200 + (c + 7200) % 7200; return seen[i >> 3] >> (7 - (i & 7)) & 1; };
+/* Did the satellite see snow within about 3 to 5 km? null where it has no map */
+function satellite(lat, lon, reach = 1) {
+  if (lat < 1) return null;
+  const r = Math.floor((90 - lat) / .05), c = Math.floor((lon + 180) / .05);
+  for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) if (r + i >= 0 && r + i < 1800 && seenAt(r + i, c + j)) return true;
+  return false;
+}
+const lyingOnTop = p => { const q = peaks[p]; return q.sat || topDepth(p) >= (q.sat === null ? SOUTH : UNSEEN); };
 
 /* Straight-line distance in km */
 function dist(la1, lo1, la2, lo2) {
@@ -91,8 +113,30 @@ function nearest(from, layer, min) {
   return { km: 12742 * Math.asin(Math.sqrt(best)), i: at, lat: cellLat(Math.floor(at / meta.cols)), lon: cellLon(at % meta.cols) };
 }
 const logByte = cm => Math.round(20 * Math.log2(1 + cm));
-const nearestLying = (p, cm) => nearest(p, 1, logByte(cm));
-const nearestChance = (p, d, min) => nearest(p, 2 + d, min);
+
+/* Nearest summit passing a test */
+function nearestTop(from, ok) {
+  let best = Infinity, at = -1;
+  const k = Math.cos(from.lat * RAD);
+  for (let p = 0; p < peaks.length; p++) {
+    const q = peaks[p], h = Math.sin((q.lat - from.lat) * RAD / 2) ** 2;
+    if (h >= best) continue;
+    const t = h + k * Math.cos(q.lat * RAD) * Math.sin((q.lon - from.lon) * RAD / 2) ** 2;
+    if (t < best && ok(p)) { best = t; at = p; }
+  }
+  return at < 0 ? null : { km: 12742 * Math.asin(Math.sqrt(best)), top: at, lat: peaks[at].lat, lon: peaks[at].lon };
+}
+/* Nearest snow for the current view, on low ground and on the tops. `min` is cm lying or % chance. */
+function hits(min) {
+  const own = me.top, value = p => view < 0 ? topDepth(p) : topLayer(1, view, p);
+  const low = view < 0 ? nearest(me, 1, logByte(min)) : nearest(me, 2 + view, min);
+  const pass = view < 0 ? p => lyingOnTop(p) && (min <= LYING || value(p) >= min) : p => value(p) >= min;
+  const high = nearestTop(me, pass);
+  // someone standing on a summit is "here" only if that summit has snow
+  if (own != null && low && !low.km && !pass(own)) low.km = 1;
+  if (own != null && pass(own)) return { low, high, best: { km: 0, top: own } };
+  return { low, high, best: !low ? high : !high || low.km <= high.km ? low : high };
+}
 
 function nameNear(lat, lon) {
   let best = null, bd = Infinity;
@@ -103,6 +147,19 @@ function nameNear(lat, lon) {
   }
   if (!best || bd > 250) return '';
   return bd < 20 ? 'near ' + best.name : `${far(bd).toLowerCase()} ${compass(bearing(best.lat, best.lon, lat, lon))} of ${best.name}`;
+}
+/* "on Ben Nevis (1,346 m)", "near Morteau" */
+function site(hit) {
+  if (hit.top == null) return nameNear(hit.lat, hit.lon) || 'far from any town';
+  const q = peaks[hit.top];
+  return q.name ? `on ${q.name} (${tall(q.high)})` : `on a ${tall(q.high)} top ${nameNear(q.lat, q.lon)}`.trim();
+}
+/* The summit to compare a place with: the highest within about 40 km, or the nearest one */
+function localTop(p) {
+  if (p.top != null) return p.top;
+  let best = -1;
+  peaks.forEach((q, i) => { if (Math.abs(q.lat - p.lat) < .4 && dist(p.lat, p.lon, q.lat, q.lon) < 40 && (best < 0 || q.high > peaks[best].high)) best = i; });
+  return best >= 0 ? best : nearestTop(p, () => true)?.top ?? null;
 }
 
 /* ---------- map ---------- */
@@ -136,16 +193,36 @@ function paint(canvas, z, tx, ty, px) {
     }
   };
 
-  const off = (view < 0 ? 1 : 2 + view) * size(), cuts = view < 0 ? DEEP.map(logByte) : CHANCE;
-  const side = 256, img = new ImageData(side, side), half = 0.5 / side;
+  const cols = meta.cols, off = (view < 0 ? 1 : 2 + view) * size(), cuts = view < 0 ? DEEP.map(logByte) : CHANCE;
+  const n0 = peaks.length, mid = view < 0 ? 0 : (1 + view) * n0, top = view < 0 ? 0 : (1 + meta.days.length + view) * n0;
+  const side = 256, img = new ImageData(side, side), half = 0.5 / side, unseen = logByte(UNSEEN);
+  // value at grid point i for ground h metres high, between the square's average ground and its summit
+  const at = (i, h) => {
+    const v = snow[off + i], p = peakAt[i];
+    if (p < 0) return v;
+    const f = Math.max(0, Math.min(1, (h - peaks[p].ground) / (peaks[p].high - peaks[p].ground)));
+    if (view < 0) return v + (tops[p] - v) * f;
+    const m = tops[mid + p], t = tops[top + p];
+    return f < .5 ? v + (m - v) * 2 * f : m + (t - m) * (2 * f - 1);
+  };
   for (let y = 0; y < side; y++) {
     const m = y0 + (y / side + half) * w, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * m))) / RAD;
     const fr = Math.max(0, Math.min(meta.rows - 1.001, (meta.north - lat) / meta.step)), r = Math.floor(fr), v = fr - r;
     const unknown = lat < cellLat(meta.rows - 1);
+    const hy = Math.max(0, Math.min(1498.999, (90 - lat) * 10 - .5)), hr = Math.floor(hy), hv = hy - hr;
+    const sy = (90 - lat) * 20 - .5, sr = Math.max(0, Math.floor(sy)), sv = Math.max(0, sy - sr), sat = lat > 1;
     for (let x = 0; x < side; x++) {
-      const fc = (x0 + (x / side + half) * w) * 360 / meta.step, c = Math.floor(fc) % meta.cols, u = fc - Math.floor(fc), c1 = (c + 1) % meta.cols;
-      const a = off + r * meta.cols, b = a + meta.cols;
-      const val = (snow[a + c] * (1 - u) + snow[a + c1] * u) * (1 - v) + (snow[b + c] * (1 - u) + snow[b + c1] * u) * v;
+      const deg = ((x0 + (x / side + half) * w) * 360) % 360;
+      const fc = deg / meta.step, c = Math.floor(fc) % cols, u = fc - Math.floor(fc), c1 = (c + 1) % cols;
+      const hx = deg * 10 - .5 + 3600, hc = Math.floor(hx), hu = hx - hc, ha = hr * 3600 + hc % 3600, hb = hr * 3600 + (hc + 1) % 3600;
+      const h = 35 * ((terrain[ha] * (1 - hu) + terrain[hb] * hu) * (1 - hv) + (terrain[ha + 3600] * (1 - hu) + terrain[hb + 3600] * hu) * hv);
+      const a = r * cols, b = a + cols;
+      let val = (at(a + c, h) * (1 - u) + at(a + c1, h) * u) * (1 - v) + (at(b + c, h) * (1 - u) + at(b + c1, h) * u) * v;
+      if (view < 0 && sat) {
+        const sx = deg * 20 - .5, sc = Math.floor(sx), su = sx - sc;
+        const s = (seenAt(sr, sc) * (1 - su) + seenAt(sr, sc + 1) * su) * (1 - sv) + (seenAt(sr + 1, sc) * (1 - su) + seenAt(sr + 1, sc + 1) * su) * sv;
+        if (s >= .5) val = Math.max(val, cuts[0]); else if (val < unseen) val = 0;
+      }
       let k = 4; while (k >= 0 && val < cuts[k]) k--;
       const col = unknown ? TONES[4] : k < 0 ? BARE : TONES[k], o = (y * side + x) * 4;
       img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = 255;
@@ -179,15 +256,17 @@ function drawTowns() {
   // keep the start and end of the route clear of town names
   route.eachLayer(l => { if (l.getLatLng) { const p = map.latLngToContainerPoint(l.getLatLng()); taken.push([p.x - 60, p.y - 42, p.x + 60, p.y + 42]); } });
   let shown = 0;
-  for (const p of places) {                       // already biggest first
+  // summits first when zoomed in, highest first
+  const inView = z < 7 ? [] : peaks.filter(p => p.name && b.contains([p.lat, p.lon])).sort((a, c) => c.high - a.high).slice(0, 14);
+  for (const p of [...inView, ...places]) {       // places are already biggest first
     if (shown >= max) break;
     if (!b.contains([p.lat, p.lon])) continue;
-    const q = map.latLngToContainerPoint([p.lat, p.lon]), wide = p.name.length * 8 + 14;
+    const q = map.latLngToContainerPoint([p.lat, p.lon]), label = p.high ? `${p.name} ${tall(p.high)}` : p.name, wide = label.length * 7.4 + 16;
     const box = [q.x - 6, q.y - 12, q.x + wide, q.y + 12];
     if (box[2] > s.x || taken.some(t => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
     taken.push(box); shown++;
-    const text = document.createElement('span'); text.textContent = p.name;
-    L.marker([p.lat, p.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'town', html: text, iconSize: [wide, 16], iconAnchor: [0, 7] }) }).addTo(towns);
+    const text = document.createElement('span'); text.textContent = label;
+    L.marker([p.lat, p.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: p.high ? 'town peak' : 'town', html: text, iconSize: [wide, 16], iconAnchor: [0, 7] }) }).addTo(towns);
   }
 }
 
@@ -222,91 +301,120 @@ function popup(e) {
   const line = (t, tag = 'p') => { const el = document.createElement(tag); el.textContent = t; box.append(el); return el; };
   if (i === null) line('Open water. Pick a spot on land.');
   else {
-    const near = nameNear(lat, lng);
+    const near = nameNear(lat, lng), p = peakAt[i];
     line(near ? near[0].toUpperCase() + near.slice(1) : `${lat.toFixed(1)}, ${lng.toFixed(1)}`, 'b');
-    line(view < 0 ? (depth(i) >= LYING ? `${depthText(depth(i))} of snow on the ground` : 'No snow on the ground') : `${pct(chance(view, i))} chance of snow ${onDay(view)}`);
+    line(view < 0 ? (depth(i) >= LYING ? `Around here: ${depthText(depth(i))} lying` : 'Around here: little or none lying') : `Around here: ${pct(chance(view, i))} chance ${onDay(view)}`);
+    if (p >= 0) line(`${peaks[p].name || 'Highest top'}, ${tall(peaks[p].high)}: ${view < 0 ? (lyingOnTop(p) ? lyingText(p) : 'none or a dusting') : pct(topLayer(1, view, p)) + ' chance'}`);
     line(`${far(dist(me.lat, me.lon, lat, lng))} from ${me.name}`);
     const b = line('Measure from here', 'button');
     b.type = 'button';
-    b.onclick = () => { map.closePopup(); setPlace({ lat, lon: lng, name: near ? near.replace(/^near /, '') : 'this spot' }); };
+    b.onclick = () => { map.closePopup(); setPlace({ lat, lon: lng, name: near ? near.replace(/^near /, '') : 'This spot' }); };
   }
   L.popup({ closeButton: true }).setLatLng(e.latlng).setContent(box).openOn(map);
 }
 
 /* ---------- panel ---------- */
+const lyingText = p => topDepth(p) >= LYING ? roughly(topDepth(p)) : 'snow seen by satellite';
+
+/* Size the big word to fill the line, changing the width of the letters before their height */
+function fit() {
+  const el = $('far'), row = $('hero'), chars = el.textContent.length;
+  const spare = ($('unit').textContent ? $('unit').offsetWidth + 12 : 0) + ($('arrow').hidden ? 0 : $('arrow').getBoundingClientRect().width + 16);
+  el.style.fontStretch = chars <= 2 ? '125%' : chars === 3 ? '112%' : chars === 4 ? '100%' : '72%';
+  el.style.fontSize = '100px';
+  const px = Math.min(100 * (row.clientWidth - spare - 4) / el.offsetWidth, innerWidth > 820 ? Math.min(230, innerHeight * .27) : 170);
+  el.style.fontSize = Math.floor(px) + 'px';
+}
+
 function render(refit) {
   if (!me || !snow) return;
-  const home = cellAt(me.lat, me.lon), hit = view < 0 ? nearestLying(me, LYING) : nearestChance(me, view, LIKELY);
+  const { low, high, best: hit } = hits(view < 0 ? LYING : LIKELY);
+  const home = cellAt(me.lat, me.lon), own = me.top ?? null, peak = localTop(me);
   const fresh = Date.now() - Date.parse(meta.ground) < 36 * 36e5;
-  const s = $('sign');
+  const hereChance = d => own !== null ? topLayer(1, d, own) : home === null ? null : chance(d, home);
+  const depthAt = h => h.top == null ? `${roughly(depth(h.i))} deep` : topDepth(h.top) >= LYING ? `${roughly(topDepth(h.top))} deep` : 'depth unknown';
+  const chanceAt = h => `a ${pct(h.top == null ? chance(view, h.i) : topLayer(1, view, h.top))} chance`;
+  const say = h => view < 0 ? depthAt(h) : chanceAt(h);
+  const put = (lead, big, unit, what) => { $('lead').textContent = lead; $('far').textContent = big; $('unit').textContent = unit; $('what').textContent = what.replace(/(\d) (m|ft|cm|in|km|miles)\b/g, '$1\u00a0$2'); };
 
   $('search').value = me.name;
-  s.classList.toggle('here', !hit || !hit.km);
-  if (!hit) {
-    $('far').textContent = 'No snow in sight';
-    $('what').textContent = view < 0 ? 'No lying snow found anywhere on the map.' : `Nowhere on the map is likely to see snow ${onDay(view)}.`;
-  } else if (!hit.km) {
-    $('far').textContent = view < 0 ? 'Snow where you are' : 'Snow is likely here';
-    $('what').textContent = view < 0 ? `About ${depthText(depth(hit.i))} on the ground around ${me.name}.` : `${pct(chance(view, hit.i))} chance around ${me.name} ${onDay(view)}.`;
-  } else {
-    const b = bearing(me.lat, me.lon, hit.lat, hit.lon), near = nameNear(hit.lat, hit.lon);
+  $('arrow').toggleAttribute('hidden', !hit || !hit.km);
+  if (!hit) put(view < 0 ? 'has snow' : 'can expect snow', 'Nowhere', '', view < 0 ? 'near it on the map.' : `near it ${onDay(view)}.`);
+  else if (!hit.km) put(view < 0 ? 'has' : 'will probably get', 'Snow', '', view < 0 ? `on the ground, ${depthAt(hit)}.` : `${onDay(view)}, with ${chanceAt(hit)}.`);
+  else {
+    const f = split(hit.km), b = bearing(me.lat, me.lon, hit.lat, hit.lon);
     $('arrow').style.transform = `rotate(${b}deg)`;
-    $('far').textContent = far(hit.km);
-    $('what').textContent = view < 0
-      ? `${compass(b)} to snow on the ground: ${depthText(depth(hit.i))} deep${near ? ', ' + near : ''}.`
-      : `${compass(b)} to likely snow ${onDay(view)}: ${pct(chance(view, hit.i))} chance${near ? ', ' + near : ''}.`;
-    $('what').textContent = $('what').textContent.replace(/^./, c => c.toUpperCase());
+    put(`${view < 0 ? 'is' : 'will be'} ${f.under ? 'under' : 'about'}`, f.text, f.unit, `from ${view < 0 ? 'snow' : 'likely snow ' + onDay(view)}, ${compass(b)}, ${site(hit)}, ${say(hit)}.`);
   }
+  // the other kind of ground, and how sure we are
+  const second = !hit ? null : hit.top != null ? low : hit.km ? high : null, notes = [];
+  if (hit && view < 0 && hit.top != null && peaks[hit.top].sat === false) notes.push(`Estimated from this season’s weather. The satellite hadn’t picked it up on ${dateOf(meta.satellite)}.`);
+  if (second && second.km > 1) notes.push(`${hit.top != null ? 'On lower ground' : 'On the tops'}: ${far(second.km).toLowerCase()}, ${site(second)}, ${say(second)}.`);
+  $('other').textContent = notes.join(' ');
 
-  const tab = (v, name, value) => `<button type="button" data-v="${v}" aria-pressed="${v === view}">${name}<b>${value}</b></button>`;
-  $('days').innerHTML = tab(-1, fresh ? 'Lying now' : dateOf(meta.ground), home === null ? '–' : depthText(depth(home)).replace('over ', '>'))
-    + days.map(d => tab(d, dayName(d, 'short'), home === null ? '–' : pct(chance(d, home)).replace('<', '&lt;'))).join('');
+  $('dayhead').textContent = own !== null ? `Snow lying, then the chance of new snow, on ${me.name}` : `Snow lying, then the chance of new snow, in ${me.name}`;
+  // surer days are set heavier and wider
+  const tab = (v, name, value, p) => `<button type="button" data-v="${v}" aria-pressed="${v === view}">${name}<b style="font-weight:${250 + Math.round(p * 6.5)};font-stretch:${80 + Math.round(p * .25)}%">${value}</b></button>`;
+  const lying = own !== null ? (lyingOnTop(own) ? topDepth(own) : 0) : home === null ? null : depth(home);
+  $('days').innerHTML = tab(-1, fresh ? 'Now' : dateOf(meta.ground), lying === null ? '–' : depthText(lying).replace('over ', '&gt;').replace(' ', '\u2009'), lying >= LYING ? 100 : 0)
+    + days.map(d => { const p = hereChance(d); return tab(d, dayName(d, 'short'), p === null ? '–' : pct(p).replace('<', '&lt;'), p || 0); }).join('');
 
   // distance to deeper, or surer, snow
-  const steps = view < 0
-    ? [[units === 'us' ? 2.54 : 1], [units === 'us' ? 12.7 : 10], [units === 'us' ? 25.4 : 30], [units === 'us' ? 61 : 60]].map(([cm]) => [thick(cm).replace('.0', '') + '+', nearestLying(me, cm)])
-    : [30, 50, 70, 90].map(p => [p + '%+', nearestChance(me, view, p)]);
+  const steps = (view < 0 ? (units === 'us' ? [1, 12.7, 25.4, 61] : [1, 10, 30, 60]) : [30, 50, 70, 90])
+    .map(v => [view < 0 ? (v === 1 ? 'Any' : thick(v) + '+') : v + '%+', hits(v).best]);
   const most = Math.max(1, ...steps.map(([, h]) => h ? h.km : 0));
   $('barhead').textContent = view < 0 ? 'How far to deeper snow' : `How far to surer snow ${onDay(view)}`;
   $('bars').innerHTML = steps.map(([name, h]) => `<div class="bar"><span>${name}</span><i style="width:${h ? h.km / most * 100 : 0}%"></i><span>${!h ? 'None' : h.km ? far(h.km, true).replace('Under ', '&lt;') : 'Here'}</span></div>`).join('');
 
-  $('heavyhead').textContent = units === 'us' ? '4 in+' : '10 cm+';
-  const cell = (kind, d) => home === null ? '–' : !amounts ? '…' : kind === 2 ? pct(amount(2, d, home)).replace('<', '&lt;') : thick(uncm(amount(kind, d, home)));
-  $('week').innerHTML = days.map(d => `<tr><td>${dayName(d, 'short')}</td><td>${home === null ? '–' : pct(chance(d, home)).replace('<', '&lt;')}</td><td>${cell(2, d)}</td><td>${cell(0, d)}</td><td>${cell(1, d)}</td></tr>`).join('');
-  $('spot').textContent = home === null ? 'This spot is too far out to sea for a land forecast.'
-    : `The forecast square around ${me.name} averages about ${units === 'us' ? Math.round(height(home) * 25 * 3.281 / 50) * 50 + ' ft' : height(home) * 25 + ' m'} above sea level. Ground well above that is colder and more likely to have snow.`;
-  $('stamp').textContent = `Snow on the ground: ${dateOf(meta.ground)}, ${meta.ground.slice(11, 16)} UTC. Forecast made: ${dateOf(meta.run)}, ${meta.run.slice(11, 16)} UTC.`;
+  // low ground beside the local summit
+  const span = (a, b) => { const lo = uncm(a), hi = uncm(b), t = x => thick(x).split(' ')[0]; return t(lo) === t(hi) ? thick(hi) : `${t(lo)}–${thick(hi)}`; };
+  $('herehead').textContent = own !== null ? 'Ground below' : me.name;
+  $('tophead').textContent = peak === null ? 'Tops' : `${peaks[peak].name || 'Highest top nearby'}, ${tall(peaks[peak].high)}`;
+  $('week').innerHTML = days.map(d => `<tr><td>${dayName(d, 'short')}</td>`
+    + (home === null ? '<td>–</td><td>–</td>' : `<td><b>${pct(chance(d, home)).replace('<', '&lt;')}</b></td><td>${amounts ? span(amount(0, d, home), amount(1, d, home)) : '…'}</td>`)
+    + (peak === null ? '<td>–</td><td>–</td>' : `<td><b>${pct(topLayer(1, d, peak)).replace('<', '&lt;')}</b></td><td>${span(topLayer(2, d, peak), topLayer(3, d, peak))}</td>`) + '</tr>').join('');
+  $('onecm').textContent = units === 'us' ? '0.4 in (1 cm)' : '1 cm';
+  $('stamp').textContent = `Forecast made ${dateOf(meta.run)}, ${meta.run.slice(11, 16)} UTC. Snow depth on low ground: ${dateOf(meta.ground)}, ${meta.ground.slice(11, 16)} UTC. Satellite map: ${dateOf(meta.satellite)}.`;
 
   const cuts = view < 0 ? DEEP.map(c => units === 'us' ? Math.max(1, Math.round(c / 2.54)) : c) : CHANCE;
   if (view < 0 && units === 'us') cuts[0] = '½';
-  $('legend').innerHTML = `${view < 0 ? `Snow on the ground, ${units === 'us' ? 'inches' : 'cm'}` : `Chance of snow ${onDay(view)}`}<div>${[['0', BARE], ...cuts.map((c, k) => [c, TONES[k]])].map(([t, c]) => `<span><i style="background:rgb(${c})"></i>${t}${view < 0 ? '' : '%'}</span>`).join('')}</div>`;
+  $('legend').innerHTML = `${view < 0 ? `Snow lying, ${units === 'us' ? 'inches' : 'cm'}, tops included` : `Chance of snow ${onDay(view)}, tops included`}<div>${[['0', BARE], ...cuts.map((c, k) => [c, TONES[k]])].map(([t, c]) => `<span><i style="background:rgb(${c})"></i>${t}${view < 0 ? '' : '%'}</span>`).join('')}</div>`;
 
   const box = drawRoute(hit);
-  if (refit) map.fitBounds(box, { padding: [56, 72], maxZoom: 7, animate: fitted });
+  if (refit) map.fitBounds(box, { paddingTopLeft: [56, 72], paddingBottomRight: [56, 104], maxZoom: 7, animate: fitted });
   fitted = true;
   drawTowns();
+  fit();
 }
 
 function setPlace(p, note = '') {
   me = p; store.set('place', p);
+  if (me.top != null && !peaks[me.top]) me.top = null;
   $('note').textContent = note;
   render(true);
 }
 
 /* ---------- search ---------- */
-let found = [], pick = -1;
+let found = [], pick = -1, byHeight = [];
 const country = (() => { try { const n = new Intl.DisplayNames(['en'], { type: 'region' }); return c => { try { return n.of(c); } catch { return c; } }; } catch { return c => c; } })();
 function closeList() { $('matches').hidden = true; pick = -1; $('search').setAttribute('aria-expanded', 'false'); $('search').removeAttribute('aria-activedescendant'); }
 function showList() {
   const q = fold($('search').value), list = $('matches');
   found = [];
-  if (q.length > 1) for (const p of places) { if ((p.key ??= fold(p.name)).startsWith(q)) { found.push(p); if (found.length === 6) break; } }
+  if (q.length > 1) {
+    const match = (list, max) => { const out = []; for (const p of list) if ((p.key ??= fold(p.name)).startsWith(q)) { out.push(p); if (out.length === max) break; } return out; };
+    const towns = match(places, 6), hills = match(byHeight, 200)
+      // of several with the same name, the one nearest the current place comes first
+      .sort((a, b) => (b.key === q) - (a.key === q) || (a.key === q && me ? dist(me.lat, me.lon, a.lat, a.lon) - dist(me.lat, me.lon, b.lat, b.lon) : b.high - a.high)).slice(0, 6);
+    found = [...towns.slice(0, Math.max(4, 6 - hills.length)), ...hills].slice(0, 6);
+    if (hills.length && !towns.some(t => t.key === q)) found.sort((a, b) => (b.key === q) - (a.key === q));
+  }
   pick = found.length ? 0 : -1;
   list.replaceChildren(...(found.length ? found : [null]).map((p, k) => {
     const li = document.createElement('li');
-    if (!p) { li.textContent = places.length ? 'No town found. Try a bigger one nearby, or click the map.' : 'Loading towns…'; return li; }
+    if (!p) { li.textContent = places.length ? 'Nothing by that name. Try a bigger place nearby, or click the map.' : 'Loading names…'; return li; }
     li.id = 'm' + k; li.setAttribute('role', 'option'); li.setAttribute('aria-selected', k === pick);
-    const small = document.createElement('small'); small.textContent = [p.region, country(p.cc)].filter(Boolean).join(', ');
+    const small = document.createElement('small'); small.textContent = p.high ? `Mountain, ${tall(p.high)}, ${nameNear(p.lat, p.lon)}` : [p.region, country(p.cc)].filter(Boolean).join(', ');
     li.append(p.name, small);
     li.onpointerdown = e => { e.preventDefault(); choose(p); };
     return li;
@@ -319,7 +427,7 @@ function mark() {
   [...$('matches').children].forEach((li, k) => li.setAttribute('aria-selected', k === pick));
   if (pick >= 0) $('search').setAttribute('aria-activedescendant', 'm' + pick); else $('search').removeAttribute('aria-activedescendant');
 }
-function choose(p) { closeList(); $('search').blur(); setPlace({ lat: p.lat, lon: p.lon, name: p.name }); }
+function choose(p) { closeList(); $('search').blur(); setPlace({ lat: p.lat, lon: p.lon, name: p.name, ...(p.high && { top: p.id }) }); }
 
 $('search').onfocus = e => e.target.select();
 $('search').oninput = showList;
@@ -338,7 +446,7 @@ $('locate').onclick = () => {
   navigator.geolocation.getCurrentPosition(({ coords: c }) => {
     const near = nameNear(c.latitude, c.longitude);
     // two decimals is about 1 km: plenty for this, and nothing more exact is kept
-    setPlace({ lat: +c.latitude.toFixed(2), lon: +c.longitude.toFixed(2), name: near.startsWith('near ') ? near.slice(5) : 'your location' });
+    setPlace({ lat: +c.latitude.toFixed(2), lon: +c.longitude.toFixed(2), name: near.startsWith('near ') ? near.slice(5) : 'Your location' });
   }, no, { timeout: 12000, maximumAge: 6e5 });
 };
 $('days').onclick = e => {
@@ -376,18 +484,32 @@ async function start() {
     const towns = text('places.bin');
     towns.catch(() => {});
     let outline;
-    [meta, snow, outline] = await Promise.all([text('meta.json').then(JSON.parse), load('snow.bin'), text('map.json').then(JSON.parse)]);
+    let summits;
+    [meta, snow, outline, tops, terrain, seen, summits] = await Promise.all([text('meta.json').then(JSON.parse), load('snow.bin'), text('map.json').then(JSON.parse),
+      load('tops.bin'), load('terrain.bin'), load('seen.bin'), text('peaks.bin')]);
     if (snow.length !== size() * (2 + meta.days.length)) throw new Error('snow.bin does not match meta.json');
+    peakAt = new Int32Array(size()).fill(-1);
+    peaks = summits.split('\n').map((l, id) => {
+      const [cell, lat, lon, high, ground, name] = l.split('\t');
+      peakAt[cell] = id;
+      return { id, lat: +lat, lon: +lon, high: +high, ground: +ground, name };
+    });
+    if (tops.length !== peaks.length * (1 + 4 * meta.days.length)) throw new Error('tops.bin does not match peaks.bin');
+    for (const p of peaks) p.sat = satellite(p.lat, p.lon);
+    byHeight = peaks.filter(p => p.name).sort((a, b) => b.high - a.high);
     land = outline.land.map(shape); borders = outline.borders.map(shape);
     places = (await towns).split('\n').map(l => { const [name, cc, region, lat, lon] = l.split('\t'); return { name, cc, region, lat: +lat, lon: +lon }; });
   } catch (e) {
     console.error(e);
-    $('sign').classList.add('here');
-    $('far').textContent = 'Map not loaded';
+    $('lead').textContent = 'The map didn’t load';
+    $('far').textContent = 'Sorry';
     $('what').textContent = location.protocol === 'file:' ? 'This page needs a web server. See the README.' : 'Check your connection and reload the page.';
     return;
   }
   $('runs').textContent = meta.members;
+  $('tops').textContent = peaks.length.toLocaleString('en-GB');
+  new ResizeObserver(fit).observe($('panel').offsetWidth ? $('panel') : $('answer'));
+  document.fonts?.ready.then(fit);
   days = meta.days.map((d, i) => i).filter(i => meta.days[i] >= localToday());
 
   map = L.map('map', { minZoom: 2, maxZoom: 9, attributionControl: false, zoomControl: false, maxBounds: [[-85, -540], [85, 540]], worldCopyJump: true }).setView([54, -2], 5);
@@ -399,7 +521,7 @@ async function start() {
   if (!days.length) $('note').textContent = `This forecast ran out on ${dateOf(meta.days.at(-1))}. The snow map needs updating.`;
 
   const extra = await load('amounts.bin').catch(() => null);
-  if (extra && extra.length === size() * 3 * meta.days.length) { amounts = extra; render(); }
+  if (extra && extra.length === size() * 2 * meta.days.length) { amounts = extra; render(); }
 }
 start();
 }
