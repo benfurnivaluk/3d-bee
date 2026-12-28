@@ -5,7 +5,7 @@ const LIKELY = 50;                       // % of forecast runs that counts as "l
 const LYING = 1;                         // cm that counts as snow on low ground
 const UNSEEN = 20;                       // cm a top needs when the satellite sees bare ground
 const SOUTH = 5;                         // cm a top needs where there is no satellite map
-const BARE = [104, 124, 92];
+const BARE = [96, 116, 100];
 const TONES = [[139, 154, 132], [174, 186, 174], [208, 216, 212], [233, 238, 238], [255, 255, 255]];
 const CHANCE = [10, 30, 50, 70, 90], DEEP = [1, 5, 15, 40, 100];
 
@@ -370,8 +370,8 @@ function paint(canvas, z, tx, ty, px) {
   g.clearRect(0, 0, px, px);
   g.save(); trace(land); g.clip('evenodd'); g.drawImage(tmp, 0, 0, px, px); g.restore();
   g.lineWidth = px / 256; g.lineJoin = 'round';
-  trace(land, true); g.strokeStyle = '#0b2329'; g.stroke();
-  if (z >= 3) { trace(borders, true); g.strokeStyle = 'rgba(16,38,43,.45)'; g.stroke(); }
+  trace(land, true); g.strokeStyle = '#0a2636'; g.stroke();
+  if (z >= 3) { trace(borders, true); g.strokeStyle = 'rgba(12,42,59,.45)'; g.stroke(); }
 }
 
 const SnowTiles = L.GridLayer.extend({
@@ -407,12 +407,12 @@ function drawTowns() {
 
 function drawRoute(hit, road) {
   route.clearLayers();
-  const dot = (p, fill) => L.circleMarker(p, { radius: 8, color: '#10262b', weight: 2.5, fillColor: fill, fillOpacity: 1, interactive: false }).addTo(route);
+  const dot = (p, fill) => L.circleMarker(p, { radius: 8, color: '#0c2a3b', weight: 2.5, fillColor: fill, fillOpacity: 1, interactive: false }).addTo(route);
   const label = (p, km, up) => dot(p, '#fff').bindTooltip(far(km, true), { permanent: true, direction: up ? 'top' : 'bottom', offset: [0, up ? -8 : 8], className: 'tag' });
   if (road?.line) {
     const end = [road.lat, road.lon], walk = [road.line.at(-1), end];
-    for (const [color, weight] of [['#10262b', 7], ['#ff5a26', 4]]) L.polyline(road.line, { color, weight, interactive: false }).addTo(route);
-    if (road.walk > 1) L.polyline(walk, { color: '#10262b', weight: 3, dashArray: '2 7', interactive: false }).addTo(route);
+    for (const [color, weight] of [['#0c2a3b', 7], ['#ff5a26', 4]]) L.polyline(road.line, { color, weight, interactive: false }).addTo(route);
+    if (road.walk > 1) L.polyline(walk, { color: '#0c2a3b', weight: 3, dashArray: '2 7', interactive: false }).addTo(route);
     label(end, road.km, road.lat >= me.lat);
     dot([me.lat, me.lon], '#ff5a26');
     return L.latLngBounds([...road.line, end, [me.lat, me.lon]]);
@@ -429,7 +429,7 @@ function drawRoute(hit, road) {
       while (lo - last < -180) lo += 360;
       last = lo; line.push([Math.atan2(p[2], Math.hypot(p[0], p[1])) / RAD, lo]);
     }
-    L.polyline(line, { color: '#10262b', weight: 7, interactive: false }).addTo(route);
+    L.polyline(line, { color: '#0c2a3b', weight: 7, interactive: false }).addTo(route);
     L.polyline(line, { color: '#ff5a26', weight: 4, interactive: false }).addTo(route);
     label(line[40], hit.km, hit.lat >= me.lat);
     dot([me.lat, me.lon], '#ff5a26');
@@ -459,6 +459,62 @@ function popup(e) {
 /* ---------- panel ---------- */
 const lyingText = p => topDepth(p) >= LYING ? roughly(topDepth(p)) : 'snow seen by satellite';
 
+/* ---------- weather on the page ---------- */
+let week = [], weather = .3, flakes = [], falling = 0;
+
+/* 0 to 1: how much snow the big word is about, by depth lying or chance */
+function shownSnow(hit) {
+  if (!hit) return 0;
+  if (view >= 0) return (hit.top == null ? chance(view, hit.i) : topLayer(1, view, hit.top)) / 100;
+  return Math.min(1, logByte(hit.top == null ? depth(hit.i) : Math.max(1, topDepth(hit.top))) / logByte(150));
+}
+/* Snow settled on every ledge of the letters: white copies stacked upwards, narrowing as they rise */
+function settled(k) {
+  if (!k) return 'none';
+  const n = 4 + Math.round(k * 5), out = [];
+  for (let i = 1; i <= n; i++) { const w = (.0045 * Math.sqrt(1 - i / (n + 1))).toFixed(4), y = (-.0095 * i).toFixed(4); out.push(`-${w}em ${y}em #fff`, `${w}em ${y}em #fff`); }
+  return out.join(',');
+}
+/* The top of the snow is the week: one bump per column, height by chance */
+function drawDrift() {
+  const svg = $('drift'), W = svg.clientWidth, H = 100;
+  if (!W || !week.length) return;
+  const box = svg.getBoundingClientRect(), base = H - 14, y = v => base - v * (H - 48);
+  const pts = [...$('days').children].map((b, k) => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2 - box.left, y(week[k])]; });
+  const all = [[0, pts[0][1] + 3], ...pts, [W, pts.at(-1)[1] + 3]];
+  const line = all.slice(1).map(([x, v], k) => { const [a, b] = all[k], m = (a + x) / 2; return `C${m} ${b} ${m} ${v} ${x} ${v}`; }).join('');
+  const at = pts[Math.max(0, view < 0 ? 0 : days.indexOf(view) + 1)];
+  // the chosen day is marked by a snow pole, as on mountain roads
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = `<g transform="translate(${at[0]} 0)"><rect x="-3.5" y="4" width="7" height="${H}" fill="#ff5a26"/><rect x="-3.5" y="13" width="7" height="7" fill="#fff"/><rect x="-3.5" y="29" width="7" height="7" fill="#fff"/></g><path d="M0 ${H}V${all[0][1]}${line}V${H}Z" fill="var(--bg)"/><path d="M0 ${all[0][1]}${line}" fill="none" stroke="var(--rim)" stroke-width="3"/>`;
+}
+/* Flakes behind the words, more of them when snow is likely */
+const still = matchMedia('(prefers-reduced-motion:reduce)');
+function snowfall() {
+  const c = $('flakes'), w = c.clientWidth, h = c.clientHeight, k = Math.min(2, devicePixelRatio || 1);
+  if (!w) return;
+  if (c.width !== Math.round(w * k) || c.height !== Math.round(h * k)) { c.width = Math.round(w * k); c.height = Math.round(h * k); }
+  const want = Math.round(Math.min(150, w * h / 4200) * weather);
+  while (flakes.length < want) flakes.push({ x: Math.random(), y: Math.random(), r: .8 + Math.random() ** 2 * 2.8, s: Math.random() * 6.3 });
+  flakes.length = want;
+  if (!falling) { falling = 1; requestAnimationFrame(fall); }
+}
+let lastFrame = 0;
+function fall(t) {
+  const c = $('flakes'), g = c.getContext('2d'), k = Math.min(2, devicePixelRatio || 1), w = c.width / k, h = c.height / k;
+  const dt = Math.min(.05, (t - lastFrame) / 1000); lastFrame = t;
+  g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); g.fillStyle = '#fff';
+  for (const f of flakes) {
+    if (!still.matches) { f.y += dt * (14 + f.r * 13) / h; if (f.y > 1.01) { f.y = -.01; f.x = Math.random(); } }
+    g.globalAlpha = Math.min(.95, .35 + f.r / 5);
+    g.beginPath(); g.arc(f.x * w + Math.sin(t / 1800 + f.s) * 7, f.y * h, f.r, 0, 7); g.fill();
+  }
+  if (still.matches || onScreen === false) falling = 0; else requestAnimationFrame(fall);
+}
+// no point snowing where nobody can see it
+let onScreen = true;
+new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; if (onScreen) snowfall(); }).observe($('sky'));
+
 /* Size the big word to fill the line, changing the width of the letters before their height */
 function fit() {
   const el = $('far'), row = $('hero'), chars = el.textContent.length;
@@ -467,6 +523,8 @@ function fit() {
   el.style.fontSize = '100px';
   const px = Math.min(100 * (row.clientWidth - spare - 4) / el.offsetWidth, innerWidth > 820 ? Math.min(230, innerHeight * .27) : 170);
   el.style.fontSize = Math.floor(px) + 'px';
+  drawDrift();
+  if (snow) snowfall();
 }
 
 function render(refit) {
@@ -543,11 +601,18 @@ function render(refit) {
   }));
 
   $('dayhead').textContent = own !== null ? `Snow lying, then the chance of new snow, on ${me.name}` : `Snow lying, then the chance of new snow, in ${me.name}`;
-  // surer days are set heavier and wider
-  const tab = (v, name, value, p) => `<button type="button" data-v="${v}" aria-pressed="${v === view}">${name}<b style="font-weight:${250 + Math.round(p * 6.5)};font-stretch:${80 + Math.round(p * .25)}%">${value}</b></button>`;
+  // surer days are set heavier
+  const tab = (v, name, value, p) => `<button type="button" data-v="${v}" aria-pressed="${v === view}">${name}<b style="font-weight:${250 + Math.round(p * 6.5)}; font-stretch:78%">${value}</b></button>`;
   const lying = own !== null ? (lyingOnTop(own) ? topDepth(own) : 0) : home === null ? null : depth(home);
   $('days').innerHTML = tab(-1, fresh ? 'Now' : dateOf(meta.ground), lying === null ? '–' : depthText(lying).replace('over ', '&gt;').replace(' ', '\u2009'), lying >= LYING ? 100 : 0)
     + days.map(d => { const p = hereChance(d); return tab(d, dayName(d, 'short'), p === null ? '–' : pct(p).replace('<', '&lt;'), p || 0); }).join('');
+
+  // the drift: lying depth first (a metre fills it), then each day's chance
+  week = [Math.min(1, logByte(lying || 0) / logByte(100)), ...days.map(d => (hereChance(d) || 0) / 100)];
+  const onHand = shownSnow(hit);
+  $('far').style.setProperty('text-shadow', settled(onHand));
+  weather = view < 0 ? .25 + .3 * week[0] : .15 + 1.1 * (hereChance(view) || 0) / 100;
+  drawDrift(); snowfall();
 
   // distance to deeper, or surer, snow
   const steps = (view < 0 ? (units === 'us' ? [1, 12.7, 25.4, 61] : [1, 10, 30, 60]) : [30, 50, 70, 90])
@@ -572,7 +637,7 @@ function render(refit) {
   $('legend').innerHTML = `${view < 0 ? `Snow lying, ${units === 'us' ? 'inches' : 'cm'}, tops included` : `Chance of snow ${onDay(view)}, tops included`}<div>${[['0', BARE], ...cuts.map((c, k) => [c, TONES[k]])].map(([t, c]) => `<span><i style="background:rgb(${c})"></i>${t}${view < 0 ? '' : '%'}</span>`).join('')}</div>`;
 
   const box = drawRoute(road || hit, road);
-  for (const c of list) if (!same(c, shown)) L.circleMarker([c.lat, c.lon], { radius: 5, color: '#10262b', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(route);
+  for (const c of list) if (!same(c, shown)) L.circleMarker([c.lat, c.lon], { radius: 5, color: '#0c2a3b', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(route);
   if (refit) map.fitBounds(box, { paddingTopLeft: [56, 72], paddingBottomRight: [56, 104], maxZoom: 7, animate: fitted });
   fitted = true;
   drawTowns();
