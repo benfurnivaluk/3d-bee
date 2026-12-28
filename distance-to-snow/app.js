@@ -9,7 +9,7 @@ const BARE = [96, 116, 100];
 const TONES = [[139, 154, 132], [174, 186, 174], [208, 216, 212], [233, 238, 238], [255, 255, 255]];
 const CHANCE = [10, 30, 50, 70, 90], DEEP = [1, 5, 15, 40, 100];
 
-let meta, snow, tops, terrain, seen, amounts, land = [], borders = [], places = [], peaks = [], peakAt;
+let meta, snow, tops, ratings, terrain, seen, amounts, land = [], borders = [], places = [], peaks = [], peakAt;
 let days = [];                           // indexes of forecast days that are not over
 let me = null, view = -1;                // view: -1 = on the ground, otherwise a forecast day
 let units = 'km';
@@ -170,7 +170,7 @@ function localTop(p) {
 const ROUTER = 'https://routing.openstreetmap.de/routed-car';
 const MAX_WALK = 20;                     // km between the road and the snow before a place is ruled out
 const trips = new Map();                 // answers this visit, by place and view
-let picked = null, roadFailed = false;     // a place chosen from the list; whether the last road lookup failed
+let picked = null, roadFailed = false, sortBest = false;     // a place chosen from the list; whether the last road lookup failed
 let byRoad = false, lastAsk = 0, turn = Promise.resolve(), asking = null;
 
 /* The server sometimes stalls, so a failed request gets one more try */
@@ -230,6 +230,17 @@ function shortList(all) {
   if (view < 0 && out.some(c => confirmed(c) === false)) need.unshift(c => confirmed(c) === true);
   for (const ok of need) if (!out.some(ok)) { const c = others.find(ok); if (c) out.push(c); }
   return out.sort((a, b) => a.km - b.km);
+}
+
+/* The best rated snow within 250 miles (or half as far again as the nearest), closest first among equals */
+function bestList(all) {
+  const reach = Math.max(400, (all[0]?.km || 0) * 1.5), out = [];
+  const marked = all.filter(c => c.km <= reach && c.km > 5).map(c => ({ c, r: scoreOf(c)?.score || 0 })).filter(x => x.r).sort((a, b) => b.r - a.r || a.c.km - b.c.km);
+  for (const { c } of marked) {
+    if (out.length === 5) break;
+    if (out.every(o => dist(o.lat, o.lon, c.lat, c.lon) >= Math.max(15, c.km * .1))) out.push(c);
+  }
+  return out;
 }
 
 /* Rank them by road. Null if this place has no road to any of them */
@@ -459,6 +470,41 @@ function popup(e) {
 /* ---------- panel ---------- */
 const lyingText = p => topDepth(p) >= LYING ? roughly(topDepth(p)) : 'snow seen by satellite';
 
+/* ---------- rating ---------- */
+const KINDS = ['No snow', 'Wet and thawing', 'Fresh powder', 'Fresh snow', 'Refrozen, likely icy', 'Cold, settled snow', 'Soft, settling snow'];
+const FLAKE = '<svg viewBox="0 0 24 24" class="CLS"><path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5"/></svg>';
+const flakesOf = n => `<span class="flakes" role="img" aria-label="Rated ${n} out of 5">${[1, 2, 3, 4, 5].map(k => FLAKE.replace('CLS', k <= n ? 'on' : 'off')).join('')}</span>`;
+/* Snow on mountain p at level 0 (foot), 1 (halfway) or 2 (top), for the current view */
+const layer = (row, level, p) => ratings[(row * 3 + level) * peaks.length + p];
+function condition(level, p) {
+  const b = layer(view < 0 ? 3 : 4 + view, level, p);
+  return { score: b >> 4, kind: KINDS[b & 15], depth: uncm(layer(0, level, p)), fresh: uncm(layer(1, level, p)), temp: layer(2, level, p) - 100 };
+}
+/* Rating of a place in the list, or null where there is no mountain to judge by */
+function scoreOf(c) {
+  if (!ratings) return null;
+  const p = c.top ?? peakAt[c.i];
+  if (p == null || p < 0) return null;
+  const r = condition(c.top != null ? 2 : 0, p);
+  return r.score ? r : null;
+}
+const degrees = t => units === 'us' ? `${Math.round(t * 1.8 + 32)} °F` : `${t < 0 ? '−' : ''}${Math.abs(t)} °C`;
+function drawHeights(shown) {
+  const box = $('heights'), p = !shown || !ratings ? null : shown.top ?? (peakAt[shown.i] >= 0 ? peakAt[shown.i] : localTop(shown));
+  box.hidden = p == null;
+  if (box.hidden) return;
+  const q = peaks[p], levels = [2, 1, 0].map(l => ({ l, m: q.ground + (q.high - q.ground) * l / 2, ...condition(l, p) }));
+  $('heighthead').textContent = `Snow by height${q.name ? ' on ' + q.name : ''}${view < 0 ? '' : ', ' + dayName(view, 'long')}`;
+  $('levels').innerHTML = levels.map(r => `<li><b>${tall(r.m)}<small>${['foot', 'halfway', 'top'][r.l]}</small></b>${flakesOf(r.score)}<span>${r.kind}${view >= 0
+    ? `. ${pct(r.l ? topLayer(r.l - 1, view, p) : chance(view, q.cell)).replace('<', '&lt;')} chance of new snow`
+    : r.score ? `, ${depthText(r.depth)} deep${r.fresh >= 1 ? `, ${thick(r.fresh)} of it new` : ''}. ${degrees(r.temp)}` : `. ${degrees(r.temp)}`}</span></li>`).join('');
+  // white down to the lowest height with snow
+  const low = levels.filter(r => r.score).at(-1), cut = !low ? 0 : low.l === 0 ? 100 : low.l === 1 ? 66 : 32;
+  $('peak').innerHTML = `<defs><clipPath id="hillshape"><path d="M52 3 63 22 70 27 84 58 91 66 100 100H0L10 74 19 64 34 32 41 26Z"/></clipPath></defs><g clip-path="url(#hillshape)"><path fill="var(--rock)" d="M0 0h100v100H0z"/><path fill="var(--rock2)" d="M52 0 60 40 54 70 62 100H100V0Z"/>${cut ? `<path fill="var(--cap)" d="M0 0H100V${cut}L90 ${cut - 5} 80 ${cut + 3} 69 ${cut - 6} 58 ${cut + 4} 47 ${cut - 5} 36 ${cut + 3} 24 ${cut - 4} 12 ${cut + 3} 0 ${cut - 3}Z"/><path fill="var(--cap2)" d="M52 0 60 ${Math.min(40, cut)} 58 ${cut + 4} 69 ${cut - 6} 80 ${cut + 3} 90 ${cut - 5} 100 ${cut}V0Z"/>` : ''}</g>`;
+  const above = levels.find(r => r.l === (low ? low.l - 1 : -1));
+  $('line').textContent = `${!low ? 'No snow at any height.' : low.l === 0 ? 'Snow right down to the foot.' : `The snow starts somewhere between ${tall(above.m)} and ${tall(low.m)}.`} Rated for the snow, not for safety: fresh snow often raises avalanche danger.`;
+}
+
 /* ---------- weather on the page ---------- */
 let week = [], weather = .3, flakes = [], falling = 0;
 
@@ -576,11 +622,17 @@ function render(refit) {
   }
 
   // the other nearest places, each one a button
+  const rated = shown && scoreOf(shown);
+  $('rate').hidden = !rated;
+  if (rated) $('rate').innerHTML = `${flakesOf(rated.score)}<span>${rated.kind}</span>`;
+  drawHeights(shown);
+  $('sort').hidden = !ratings;
+  for (const b of $('sort').children) b.setAttribute('aria-pressed', (b.dataset.s === 'best') === sortBest);
   const same = (a, b) => !!a && !!b && a.top === b.top && a.i === b.i;
-  const list = shortList(roadState || snowy()), abroad = nearTown(me.lat, me.lon)?.town.cc;
-  if (shown?.km && !list.some(c => same(c, shown))) list.push(road || snowy().find(c => same(c, shown)) || shown);
-  list.sort((a, b) => a.km - b.km);
-  $('nexthead').textContent = `${best && !best.km ? 'More snow nearby' : 'Nearest snow'}${view < 0 ? '' : ' ' + onDay(view)}${road ? ', by road' : ''}`;
+  const pool = roadState || snowy(), list = sortBest && ratings ? bestList(pool) : shortList(pool), abroad = nearTown(me.lat, me.lon)?.town.cc;
+  if (shown?.km && (!sortBest || picked) && !list.some(c => same(c, shown))) list.push(road || snowy().find(c => same(c, shown)) || shown);
+  if (!sortBest) list.sort((a, b) => a.km - b.km);
+  $('nexthead').textContent = `${sortBest ? 'Best snow' : best && !best.km ? 'More snow nearby' : 'Nearest snow'}${view < 0 ? '' : ' ' + onDay(view)}${road ? ', by road' : ''}`;
   $('nexthead').hidden = !list.length;
   $('next').replaceChildren(...list.map(c => {
     const li = document.createElement('li'), b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'), d = document.createElement('small');
@@ -594,6 +646,8 @@ function render(refit) {
     d.textContent = [q ? `${tall(q.high)} top` : 'Lower ground',
       view < 0 ? (q ? lyingText(c.top) : roughly(depth(c.i))) : `${pct(q ? topLayer(1, view, c.top) : chance(view, c.i))} chance`,
       seen === true ? 'seen by satellite' : view < 0 && q ? 'estimated' : ''].filter((x, k, a) => x && !(k === 2 && /satellite/.test(a[1]))).join(', ');
+    const mark = scoreOf(c);
+    if (mark) t.insertAdjacentHTML('beforeend', flakesOf(mark.score));
     t.append(d); b.append(n, t); li.append(b);
     b.onclick = () => { picked = c; roadFailed = false; map.closePopup(); render(true); $('next').querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
       $('answer').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
@@ -715,6 +769,10 @@ $('mode').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   byRoad = b.dataset.m === 'road'; picked = null; roadFailed = false; map.closePopup(); render(true);
 };
+$('sort').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  sortBest = b.dataset.s === 'best'; render();
+};
 $('units').onchange = e => { units = e.target.value; store.set('units', units); map?.closePopup(); render(); };
 
 /* ---------- start ---------- */
@@ -753,7 +811,7 @@ async function start() {
     peaks = summits.split('\n').map((l, id) => {
       const [cell, lat, lon, high, ground, name] = l.split('\t');
       peakAt[cell] = id;
-      return { id, lat: +lat, lon: +lon, high: +high, ground: +ground, name };
+      return { id, cell: +cell, lat: +lat, lon: +lon, high: +high, ground: +ground, name };
     });
     if (tops.length !== peaks.length * (1 + 4 * meta.days.length)) throw new Error('tops.bin does not match peaks.bin');
     for (const p of peaks) p.sat = satellite(p.lat, p.lon);
@@ -781,6 +839,7 @@ async function start() {
   firstPlace();
   if (!days.length) $('note').textContent = `This forecast ran out on ${dateOf(meta.days.at(-1))}. The snow map needs updating.`;
 
+  load('ratings.bin').then(r => { if (r.length === peaks.length * 3 * (4 + meta.days.length)) { ratings = r; render(); } }).catch(e => console.warn('ratings:', e));
   const extra = await load('amounts.bin').catch(() => null);
   if (extra && extra.length === size() * 2 * meta.days.length) { amounts = extra; render(); }
 }

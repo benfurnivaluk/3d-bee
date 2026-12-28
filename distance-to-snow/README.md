@@ -30,10 +30,11 @@ It reads about 1.5 GB and takes a minute or two. It also updates `tools/season.n
 | Shown | Source |
 | --- | --- |
 | Snow lying, low ground | ECMWF analysis: water content ÷ snow density. 1 cm or more counts. |
-| Snow lying, tops | Season's snowfall minus melt at summit height, assuming settled snow is 30% water. Counts if the IMS satellite map shows snow within a few km; otherwise needs 20 cm (5 cm south of the equator, where there is no satellite map). |
+| Snow lying, tops | Season's snowfall minus melt at summit height, assuming settled snow is 30% water and snow under three days old 14%. Counts if the IMS satellite map shows snow within a few km; otherwise needs 20 cm (5 cm south of the equator, where there is no satellite map). |
 | Chance of snow, low ground | Share of ECMWF's 50 ensemble runs with at least 1 cm of new snow that day (UTC) |
 | Chance of snow, tops | The same, with each six hours of rain and snow split again at summit temperature (6.5 °C colder per 1,000 m) |
 | Amounts | Middle run and 90th percentile run, taking 1 mm of water as 1 cm of snow |
+| Rating | 0 to 5 at the foot, halfway and top of each mountain, from depth, new snow in three days and warmth in two. The points are in `rate()` in `tools/update_snow.py`. |
 | "Likely" | 50% or more |
 | Distance | Great circle to the nearest qualifying summit, or centre of a 0.25° land square, whichever is closer |
 
@@ -53,8 +54,8 @@ Northern Hemisphere squares with a summit, 28 December 2026: does "snow lying" m
 
 | | 25 km average | Summit estimate (5 cm+) |
 | --- | --- | --- |
-| Europe | 82% | 89% |
-| Western US | 80% | 81% (88% at 1 cm+) |
+| Europe | 82% | 88% |
+| Western US | 80% | 82% (88% at 1 cm+) |
 | All | 93% | 92% (94% at 1 cm+) |
 
 It is one day's test. Depths have not been checked against mountain stations, and tropical peaks and glaciers are the least reliable.
@@ -67,6 +68,7 @@ Gzipped bytes, one layer after another. Depths and amounts are stored as `20 × 
 - `amounts.bin`: same grid. Middle amount for each day, then high amount for each day.
 - `peaks.bin`: one summit per line: grid cell, latitude, longitude, height, average ground height, name.
 - `tops.bin`: one value per summit, in that order. Depth, then for each day: chance halfway up, chance on top, middle amount, high amount.
+- `ratings.bin`: one value per summit, each at three heights (foot, halfway, top). Depth, new snow in three days, mean temperature (°C + 100) and rating now, then rating for each day. A rating byte is score × 16 + kind of snow (`KINDS` in `app.js`).
 - `seen.bin`: satellite snow, one bit per 0.05° square, 90°N to the equator.
 - `terrain.bin`: highest ground per 0.1° square, ÷35 m.
 

@@ -31,6 +31,8 @@ OUT = Path(__file__).resolve().parent.parent / "data"
 DAYS = 7
 NY, NX, ROWS = 721, 1440, 601      # 0.25 degree world, kept from 90N to 60S
 SEASON = Path(__file__).resolve().parent / "season.npz"
+HISTORY = 3                        # days of recent weather used to judge the snow surface
+PARTS = np.array([0, .5, 1], "f4")  # foot of the mountain, halfway, top
 SPIN_UP = 240                      # days to look back when there is no season file
 LAPSE = 6.5e-3                     # C per metre
 MELT = 4.0                         # mm of water per C above freezing per day
@@ -114,34 +116,75 @@ def read_peaks():
     return cell.astype(int), (high - ground).astype("f4")
 
 
+def pack(water, fall, temp):
+    """One six-hour step of snowfall, rain and melt. `fall` in mm of water, `temp` in C. Returns water, snowfall."""
+    share = snow_share(temp)
+    warm = np.maximum(temp, 0)
+    new = fall * share
+    # rain melts snow too: each mm brings its own heat
+    return np.maximum(water + new - MELT * warm / 4 - (fall - new) * warm / 80, 0), new
+
+
+def at_heights(temp, rise):
+    return temp[None] - LAPSE * rise[None] * PARTS[:, None]
+
+
 def season(pool, cell, rise, until):
-    """Millimetres of water lying as snow on each summit at midnight UTC on `until`."""
+    """Replay the season's weather to midnight UTC on `until`, at three heights on each mountain.
+
+    Returns the water lying (mm) and, for each of the last HISTORY days, (snowfall mm, warmest C, mean C).
+    The saved file stops HISTORY days early so that those days are always replayed."""
+    keep = until - timedelta(HISTORY)
     day, water = until - timedelta(SPIN_UP), None
     if SEASON.exists():
         z = np.load(SEASON)
         saved = datetime.fromisoformat(str(z["day"]))
-        if len(z["water"]) == len(cell) and day <= saved <= until:
+        if z["water"].shape == (3, len(cell)) and day <= saved <= keep:
             day, water = saved, z["water"].astype("f4")
     if water is None:
-        water = np.zeros(len(cell), "f4")
-    print(f"season: adding {(until - day).days} days", flush=True)
+        water = np.zeros((3, len(cell)), "f4")
+    print(f"season: replaying {(until - day).days} days", flush=True)
 
     def one(d):
         rain, temp = [], []
         for step in (6, 12, 18, 24):
             b = base(d, step, "oper", "fc")
             got = {r["param"]: field(b, r).ravel()[cell] for r in index(b, {"tp", "2t"})}
-            rain.append(got["tp"] * 1000); temp.append(got["2t"] - 273.15 - LAPSE * rise)
-        return np.diff(np.stack(rain), axis=0, prepend=0), np.stack(temp)
+            rain.append(got["tp"] * 1000); temp.append(got["2t"] - 273.15)
+        return np.maximum(np.diff(np.stack(rain), axis=0, prepend=0), 0), temp
 
-    days = [day + timedelta(k) for k in range((until - day).days)]
-    for fall, temp in pool.map(one, days):
-        for f, t in zip(np.maximum(fall, 0), temp):
-            share = snow_share(t)
-            warm = np.maximum(t, 0)
-            # rain melts snow too: each mm brings its own heat
-            water = np.maximum(water + f * share - MELT * warm / 4 - f * (1 - share) * warm / 80, 0)
-    return water
+    days, recent, stored = [day + timedelta(k) for k in range((until - day).days)], [], None
+    for d, (fall, temp) in zip(days, pool.map(one, days)):
+        if d == keep:
+            stored = water.copy()
+        snowed, heights = np.zeros_like(water), [at_heights(t, rise) for t in temp]
+        for f, t in zip(fall, heights):
+            water, new = pack(water, f, t)
+            snowed += new
+        recent = (recent + [(snowed, np.max(heights, axis=0), np.mean(heights, axis=0))])[-HISTORY:]
+    return water, recent, (keep, stored)
+
+
+def judge(water, recent):
+    """Depth and new snow (cm), then warmest in 2 days, warmest in 3 days and the last day's mean (C)."""
+    new = np.minimum(sum(r[0] for r in recent), water)
+    # settled snow is about 30% water; snow from the last three days about 14%
+    depth, new = (water - new) / 3 + new * .7, new * .7
+    warm2, warm3, mean = np.maximum(recent[-1][1], recent[-2][1]), np.max([r[1] for r in recent], axis=0), recent[-1][2]
+    return depth, new, warm2, warm3, mean
+
+
+def rate(depth, new, warm2, warm3, mean):
+    """One byte: rating (0 to 5) x 16 + kind of snow, numbered as KINDS in app.js."""
+    score = np.select([depth >= 60, depth >= 30, depth >= 10], [2, 1.5, 1], .5)            # cover, up to 2
+    score = score + np.select([new >= 20, new >= 10, new >= 5], [1.5, 1, .5], 0)            # new snow, up to 1.5
+    score = score + np.select([warm2 <= -3, warm2 <= 0, warm2 <= 2], [1.5, 1, .5], 0)       # cold, up to 1.5
+    score = np.where(depth < 1, 0, np.clip(np.floor(score + .5), 1, 5))
+    score = np.where(depth < 10, np.minimum(score, 2), score)                               # thin cover is never good
+    kind = np.select([depth < 1, mean > .5, (new >= 10) & (warm2 <= -2), (new >= 5) & (warm2 <= 1),
+                      (warm3 > 1) & (mean < -1), warm3 <= 0], [0, 1, 2, 3, 4, 5], 6)
+    score = np.where(kind == 1, np.minimum(score, 2), np.where(kind == 4, np.minimum(score, 3), score))  # wet; icy
+    return (score * 16 + kind).astype("u1")
 
 
 def satellite(now):
@@ -168,13 +211,12 @@ def satellite(now):
     sys.exit("No recent satellite snow cover.")
 
 
-def tops_forecast(pool, run, cell, rise, members, daily):
-    """Per day, member and height (halfway, top): cm of new snow."""
+def tops_forecast(pool, run, cell, rise, members, daily, water, recent):
+    """New snow (cm) per day, member and height (halfway, top), and the rating byte per day and height."""
     def one(job):
         step, n = job
         b = base(run, step, "enfo", "ef")
-        rows = lists[step][n]
-        return {p: field(b, r).ravel()[cell] for p, r in rows.items()}
+        return {p: field(b, r).ravel()[cell] for p, r in lists[step][n].items()}
 
     steps = list(range(0, DAYS * 24 + 1, 6))
     lists = {}
@@ -183,19 +225,34 @@ def tops_forecast(pool, run, cell, rise, members, daily):
         for r in rows:
             if r["type"] == "pf":
                 lists[step].setdefault(r["number"], {})[r["param"]] = r
-    out = np.zeros((DAYS, len(members), 2, len(cell)), "f4")
-    old = None
+    many = len(members)
+    out = np.zeros((DAYS, many, 2, len(cell)), "f4")
+    water = np.repeat(water[None], many, axis=0)                     # every run carries its own snow forward
+    recent = [tuple(np.broadcast_to(x, water.shape) for x in r) for r in recent]
+    ratings, old = [], None
     for step in steps:
         new = list(pool.map(one, [(step, n) for n in members]))
         if old:
-            for m, (a, b) in enumerate(zip(old, new)):
+            if step % 24 == 6:
+                snowed, warm, mean = np.zeros_like(water), np.full_like(water, -99), np.zeros_like(water)
+
+            def carry(m):
+                a, b = old[m], new[m]
                 fall = np.maximum(b["tp"] - a.get("tp", 0), 0) * 1000
-                temp = (a["2t"] + b["2t"]) / 2 - 273.15
-                for lev, part in enumerate((.5, 1)):
-                    out[(step - 1) // 24, m, lev] += fall * snow_share(temp - LAPSE * rise * part)
+                temp = at_heights((a["2t"] + b["2t"]) / 2 - 273.15, rise)
+                water[m], fell = pack(water[m], fall, temp)
+                snowed[m] += fell
+                np.maximum(warm[m], temp, out=warm[m])
+                mean[m] += temp / 4
+            list(pool.map(carry, range(many)))
+            if step % 24 == 0:
+                out[step // 24 - 1] = snowed[:, 1:]
+                recent = recent[1:] + [(snowed, warm, mean)]
+                # the middle run decides
+                ratings.append(rate(*(np.partition(x, many // 2, axis=0)[many // 2] for x in judge(water, recent))))
         old = new
     # never less snow up high than the model already gives the ground below
-    return np.maximum(out * SNOW_RATIO / 10, daily[:, :, None])
+    return np.maximum(out * SNOW_RATIO / 10, daily[:, :, None]), np.stack(ratings)
 
 
 def log8(cm):
@@ -256,14 +313,18 @@ def main():
             extra["high"].append(spread(log8(ranked[int(len(who) * .9)]), land))
         print("ground forecast done", flush=True)
 
-        tops = tops_forecast(pool, run, cell, rise, members, np.stack(daily))
+        water, recent, (kept_day, kept) = season(pool, cell, rise, run)
+        tops, ahead = tops_forecast(pool, run, cell, rise, members, np.stack(daily), water, recent)
         print("summit forecast done", flush=True)
-        water = season(pool, cell, rise, today)
         seen, seen_day = seen_job.result()
 
     ranked = np.sort(tops[:, :, 1], axis=1)
     pc = lambda x: np.rint(x * 100).astype("u1")
-    peaks = [log8(water / 3)[None],                                  # settled snow is about 30% water
+    now_snow = judge(water, recent)
+    # foot, halfway and top: depth, new snow, temperature (+100), rating; then the rating for each day ahead
+    snow_kind = [log8(now_snow[0]), log8(now_snow[1]), np.clip(np.rint(now_snow[4]) + 100, 0, 255).astype("u1"),
+                 rate(*now_snow), ahead.reshape(-1, len(cell))]
+    peaks = [log8(now_snow[0][2])[None],
              pc((tops[:, :, 0] >= 1).mean(1)), pc((tops[:, :, 1] >= 1).mean(1)),
              log8(ranked[:, len(members) // 2]), log8(ranked[:, int(len(members) * .9)])]
 
@@ -274,6 +335,7 @@ def main():
     blobs = {"snow.bin": gzip.compress(np.stack(first).tobytes(), 9, mtime=0),
              "amounts.bin": gzip.compress(np.stack(extra["mid"] + extra["high"]).tobytes(), 9, mtime=0),
              "tops.bin": gzip.compress(np.concatenate(peaks).tobytes(), 9, mtime=0),
+             "ratings.bin": gzip.compress(np.concatenate(snow_kind).tobytes(), 9, mtime=0),
              "seen.bin": gzip.compress(np.packbits(seen).tobytes(), 9, mtime=0),
              "meta.json": json.dumps(meta, indent=1).encode()}
     for name, body in blobs.items():
@@ -281,7 +343,7 @@ def main():
         tmp.write_bytes(body)
         os.replace(tmp, OUT / name)
         print(name, f"{len(body) / 1024:.0f} KB")
-    np.savez_compressed(SEASON, day=today.isoformat(), water=np.rint(np.minimum(water, 60000)).astype("u2"))
+    np.savez_compressed(SEASON, day=kept_day.isoformat(), water=np.rint(np.minimum(kept, 60000)).astype("u2"))
 
 
 if __name__ == "__main__":

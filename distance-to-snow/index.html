@@ -32,9 +32,10 @@
 
     <div id="answer" aria-live="polite">
       <div id="top"><p id="lead">Fetching the snow map</p>
-        <div id="mode" role="group" aria-label="Measure" hidden><button type="button" data-m="line" aria-pressed="true">Straight line</button><button type="button" data-m="road" aria-pressed="false">By road</button></div></div>
+        <div id="mode" class="pick" role="group" aria-label="Measure" hidden><button type="button" data-m="line" aria-pressed="true">Straight line</button><button type="button" data-m="road" aria-pressed="false">By road</button></div></div>
       <p id="hero"><strong id="far">Snow</strong><span id="unit"></span><svg id="arrow" viewBox="0 0 48 48" aria-hidden="true" hidden><path d="M24 3 43 24H30v21H18V24H5z"/></svg></p>
       <p id="what"></p>
+      <p id="rate" hidden></p>
       <p id="other"></p>
       <p id="drive" hidden><a id="drivelink" target="_blank" rel="noopener noreferrer">Open the drive in Google Maps</a></p>
       <p id="roadnote" hidden>Your place, to about 1 km, goes to <a href="https://routing.openstreetmap.de/about.html">FOSSGIS routing</a>. Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, routed by <a href="https://project-osrm.org/">OSRM</a>. <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a></p>
@@ -45,7 +46,13 @@
    </div>
 
    <div id="near">
-    <h2 id="nexthead" hidden></h2>
+    <section id="heights" hidden>
+      <h2 id="heighthead"></h2>
+      <div id="hill"><svg id="peak" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><ol id="levels"></ol></div>
+      <p id="line"></p>
+    </section>
+    <div id="nextbar"><h2 id="nexthead" hidden></h2>
+      <div id="sort" class="pick" role="group" aria-label="Sort" hidden><button type="button" data-s="near" aria-pressed="true">Nearest</button><button type="button" data-s="best" aria-pressed="false">Best snow</button></div></div>
     <ol id="next"></ol>
    </div>
 
@@ -59,6 +66,10 @@
         <tbody id="week"></tbody>
       </table>
       <p>Chance of at least <span id="onecm">1 cm</span> of new snow, then how much: the middle forecast, and the amount only 1 in 10 beats.</p>
+      <h2>How snow is rated</h2>
+      <p>Each mountain is rated out of 5 at its foot, halfway up and at the top. Depth earns up to 2 points (10, 30 and 60 cm), new snow in the last three days up to 1.5 (5, 10 and 20 cm), and cold over the last two days up to 1.5 (never above 2, 0 or −3 °C). The total is rounded. Thin cover and wet snow can’t score above 2, or refrozen snow above 3.</p>
+      <p>For the days ahead, the 50 forecasts each carry the snow forward and the middle result is rated at the end of the day. Wind, crowds and pistes aren’t included.</p>
+      <p>The rating is about the snow, not safety. Fresh snow often raises the avalanche danger, so read the local avalanche bulletin before going up.</p>
       <h2>How it works</h2>
       <p>The European weather centre (ECMWF) runs its forecast <span id="runs">50</span> times with slightly different starting conditions. If 30 of 50 runs bring a place at least 1 cm of new snow in a day, its chance is 60%. “Likely” means 50% or more. Days run midnight to midnight UTC.</p>
       <p>Those forecasts describe the average ground in squares about 25 km wide, which flattens mountains. So wherever a summit stands well above its square, <span id="tops"></span> of them worldwide, the air is cooled by 6.5 °C for every 1,000 m of extra height, and the rain and snow are worked out again at that temperature.</p>
