@@ -39,6 +39,10 @@ It reads about 1.5 GB and takes a minute or two. It also updates `tools/season.n
 
 A square is roughly 25 km across. Only its highest point is treated as a summit, so lower hills nearby can hold snow a little closer than shown.
 
+### Nearest snow list
+
+The four closest places that are properly apart (at least 15 km, or a tenth of the distance), plus the closest snow the satellite has confirmed and the closest on low ground if those aren't already there. Tapping one makes it the main answer.
+
 ### By road
 
 Tapping "By road" sends the visitor's place (rounded to about 1 km) and up to 45 snowy places to the public OSRM server at `routing.openstreetmap.de`, then asks for the shortest route. The page keeps to its published limit of one request a second and shows the required credits. That server is run by volunteers (FOSSGIS), forbids heavy use and makes no promises: for a busy or commercial site, run your own OSRM or use a paid service, and change `ROUTER` in `app.js`.

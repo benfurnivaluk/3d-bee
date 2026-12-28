@@ -138,15 +138,18 @@ function hits(min) {
   return { low, high, best: !low ? high : !high || low.km <= high.km ? low : high };
 }
 
-function nameNear(lat, lon) {
+function nearTown(lat, lon) {
   let best = null, bd = Infinity;
   for (const p of places) {
     if (Math.abs(p.lat - lat) > 3) continue;
     const d = dist(lat, lon, p.lat, p.lon);
     if (d < bd) { bd = d; best = p; }
   }
-  if (!best || bd > 250) return '';
-  return bd < 20 ? 'near ' + best.name : `${far(bd).toLowerCase()} ${compass(bearing(best.lat, best.lon, lat, lon))} of ${best.name}`;
+  return best && bd <= 250 ? { town: best, km: bd } : null;
+}
+function nameNear(lat, lon) {
+  const n = nearTown(lat, lon);
+  return !n ? '' : n.km < 20 ? 'near ' + n.town.name : `${far(n.km).toLowerCase()} ${compass(bearing(n.town.lat, n.town.lon, lat, lon))} of ${n.town.name}`;
 }
 /* "on Ben Nevis (1,346 m)", "near Morteau" */
 function site(hit) {
@@ -167,14 +170,17 @@ function localTop(p) {
 const ROUTER = 'https://routing.openstreetmap.de/routed-car';
 const MAX_WALK = 20;                     // km between the road and the snow before a place is ruled out
 const trips = new Map();                 // answers this visit, by place and view
+let picked = null, roadFailed = false;     // a place chosen from the list; whether the last road lookup failed
 let byRoad = false, lastAsk = 0, turn = Promise.resolve(), asking = null;
 
-function ask(path, signal) {
+/* The server sometimes stalls, so a failed request gets one more try */
+const ask = (path, signal) => askOnce(path, signal).catch(e => { signal.throwIfAborted(); return askOnce(path, signal); });
+function askOnce(path, signal) {
   const job = turn.then(async () => {
     await new Promise(r => setTimeout(r, Math.max(0, lastAsk + 1100 - Date.now())));
     signal.throwIfAborted();
     lastAsk = Date.now();
-    const r = await fetch(ROUTER + path, { signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) });
+    const r = await fetch(ROUTER + path, { signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]) });
     const j = await r.json();
     if (j.code !== 'Ok' && j.code !== 'NoRoute') throw new Error(j.code);
     return j;
@@ -183,9 +189,10 @@ function ask(path, signal) {
   return job;
 }
 
-/* Snowy places worth asking about: the 25 closest, then others spread further out, because the
-   closest in a straight line may be across water or behind a range */
-function candidates() {
+/* Every place with snow in the current view, closest first */
+let spotsKey = '', spots = [];
+function snowy() {
+  if (spotsKey === tripKey()) return spots;
   const all = [], off = (view < 0 ? 1 : 2 + view) * size(), min = view < 0 ? logByte(LYING) : LIKELY;
   const cos = Math.cos(me.lat * RAD), h = (la, lo) => Math.sin((la - me.lat) * RAD / 2) ** 2 + cos * Math.cos(la * RAD) * Math.sin((lo - me.lon) * RAD / 2) ** 2;
   peaks.forEach((q, p) => { if (view < 0 ? lyingOnTop(p) : topLayer(1, view, p) >= LIKELY) all.push({ h: h(q.lat, q.lon), top: p, lat: q.lat, lon: q.lon }); });
@@ -194,40 +201,74 @@ function candidates() {
     all.push({ h: h(lat, lon), i, lat, lon });
   }
   all.sort((a, b) => a.h - b.h);
+  for (const c of all) c.km = 12742 * Math.asin(Math.min(1, Math.sqrt(c.h)));
+  spotsKey = tripKey(); spots = all;
+  return all;
+}
+/* Places worth asking the road server about: the 25 closest, then others spread further out,
+   because the closest in a straight line may be across water or behind a range */
+function candidates() {
   const out = [];
-  for (const [gap, max] of [[12, 25], [60, 45]]) for (const c of all) {
+  for (const [gap, max] of [[12, 25], [60, 45]]) for (const c of snowy()) {
     if (out.length >= max) break;
     if (out.every(o => dist(o.lat, o.lon, c.lat, c.lon) >= gap)) out.push(c);
   }
   return out;
 }
-
-async function findTrip(signal) {
-  const from = me, spots = candidates(), at = p => `${p.lon.toFixed(2)},${p.lat.toFixed(2)}`;
-  if (!spots.length) return null;
-  const t = await ask(`/table/v1/driving/${[from, ...spots].map(at).join(';')}?sources=0&annotations=distance,duration`, signal);
-  if (t.sources[0].distance / 1000 > MAX_WALK) return null;
-  let best = null;
-  spots.forEach((c, k) => {
-    const road = t.distances[0][k + 1], walk = t.destinations[k + 1].distance / 1000;
-    if (road === null || walk > MAX_WALK) return;
-    if (!best || road / 1000 + walk < best.km + best.walk) best = { ...c, km: road / 1000, walk, secs: t.durations[0][k + 1], end: t.destinations[k + 1].location };
-  });
-  if (!best) return null;
-  const r = await ask(`/route/v1/driving/${at(from)};${best.end.join(',')}?overview=simplified&geometries=geojson&steps=true`, signal)
-    .catch(e => { if (signal.aborted) throw e; return {}; });    // the distance still stands without the line
-  if (r.routes?.[0]) {
-    best.line = r.routes[0].geometry.coordinates.map(([lo, la]) => [la, lo]);
-    best.ferry = r.routes[0].legs.some(l => l.steps.some(x => x.mode === 'ferry'));
+/* Snow the satellite has seen: true or false, or null where it has no map */
+const confirmed = c => c.top != null ? peaks[c.top].sat : satellite(c.lat, c.lon, 2);
+/* The short list: the nearest places that are properly apart (further apart the further away they are),
+   and always the nearest confirmed snow and the nearest on low ground */
+function shortList(all) {
+  const out = [], own = me.top ?? null, home = cellAt(me.lat, me.lon);
+  const others = all.filter(c => c.km > 5 && c.i !== home && (own === null || c.top !== own));
+  for (const c of others) {
+    if (out.length === 4) break;
+    if (out.every(o => dist(o.lat, o.lon, c.lat, c.lon) >= Math.max(15, c.km * .1))) out.push(c);
   }
-  return best;
+  const need = [c => c.top == null];
+  if (view < 0 && out.some(c => confirmed(c) === false)) need.unshift(c => confirmed(c) === true);
+  for (const ok of need) if (!out.some(ok)) { const c = others.find(ok); if (c) out.push(c); }
+  return out.sort((a, b) => a.km - b.km);
+}
+
+/* Rank them by road. Null if this place has no road to any of them */
+async function findTrip(signal) {
+  const from = me, list = candidates();
+  if (!list.length) return null;
+  const t = await ask(`/table/v1/driving/${[from, ...list].map(at).join(';')}?sources=0&annotations=distance,duration`, signal);
+  if (t.sources[0].distance / 1000 > MAX_WALK) return null;
+  const out = [];
+  list.forEach((c, k) => {
+    const road = t.distances[0][k + 1], to = t.destinations[k + 1], walk = to.distance / 1000;
+    if (road !== null && walk <= MAX_WALK) out.push({ ...c, from, km: road / 1000, walk, secs: t.durations[0][k + 1], end: to.location });
+  });
+  return out.length ? out.sort((a, b) => a.km + a.walk - b.km - b.walk) : null;
+}
+const at = p => `${p.lon.toFixed(2)},${p.lat.toFixed(2)}`;
+/* The line on the map comes after the distance, and only for the place being shown */
+let drawing = null;
+function fetchLine(road) {
+  if (road.line || road.failed || drawing?.road === road) return;
+  drawing?.abort();
+  const mine = drawing = Object.assign(new AbortController(), { road });
+  ask(`/route/v1/driving/${at(road.from)};${road.end.join(',')}?overview=simplified&geometries=geojson&steps=true`, mine.signal).then(r => {
+    const got = r.routes[0];
+    road.line = got.geometry.coordinates.map(([lo, la]) => [la, lo]);
+    road.ferry = got.legs.some(l => l.steps.some(x => x.mode === 'ferry'));
+  }).catch(() => { if (!mine.signal.aborted) road.failed = true; }).then(() => {
+    if (mine !== drawing) return;
+    drawing = null;
+    if (byRoad) render(true);
+  });
 }
 const tripKey = () => `${me.lat},${me.lon},${me.top ?? ''},${view}`;
 function stopAsking() {
+  drawing?.abort(); drawing = null;
   if (!asking) return;
   asking.abort(); trips.delete(asking.key); asking = null;
 }
-/* undefined = still looking, null = no road, 'error' = couldn't ask */
+/* undefined = still looking, null = no road, otherwise places in order of driving distance */
 function trip() {
   const key = tripKey();
   if (!trips.has(key)) {
@@ -238,8 +279,11 @@ function trip() {
       if (mine !== asking) return;
       asking = null;
       trips.set(key, v);
-      if (byRoad && tripKey() === key) render(true);
-      if (v === 'error') trips.delete(key);          // so the next tap tries again
+      if (v === 'error') {
+        trips.delete(key);                           // so the next tap tries again
+        if (byRoad) { byRoad = false; roadFailed = true; }   // never leave "By road" lit over a straight-line number
+      }
+      if (tripKey() === key) render(true);
     });
   }
   return trips.get(key);
@@ -427,7 +471,7 @@ function fit() {
 
 function render(refit) {
   if (!me || !snow) return;
-  const { low, high, best: hit } = hits(view < 0 ? LYING : LIKELY);
+  const best = hits(view < 0 ? LYING : LIKELY).best, hit = picked || best;
   const home = cellAt(me.lat, me.lon), own = me.top ?? null, peak = localTop(me);
   const fresh = Date.now() - Date.parse(meta.ground) < 36 * 36e5;
   const hereChance = d => own !== null ? topLayer(1, d, own) : home === null ? null : chance(d, home);
@@ -436,9 +480,11 @@ function render(refit) {
   const say = h => view < 0 ? depthAt(h) : chanceAt(h);
   const put = (lead, big, unit, what) => { $('lead').textContent = lead; $('far').textContent = big; $('unit').textContent = unit; $('what').textContent = what.replace(/(\d) (m|ft|cm|in|km|miles)\b/g, '$1\u00a0$2'); };
 
-  const roadState = byRoad && hit?.km ? trip() : null, road = roadState && roadState !== 'error' ? roadState : null;
-  if (!byRoad || !hit?.km) stopAsking();
-  $('mode').hidden = !hit?.km;
+  const canDrive = !!hit?.km, roadState = byRoad && canDrive ? trip() : null;
+  const road = roadState ? (picked?.end ? picked : roadState[0]) : null;
+  if (road) fetchLine(road);
+  if (!byRoad || !canDrive) stopAsking();
+  $('mode').hidden = !canDrive;
   for (const b of $('mode').children) b.setAttribute('aria-pressed', (b.dataset.m === 'road') === byRoad);
 
   $('search').value = me.name;
@@ -455,25 +501,46 @@ function render(refit) {
     put(`${view < 0 ? 'is' : 'will be'} ${f.under ? 'under' : 'about'}`, f.text, f.unit, `from ${view < 0 ? 'snow' : 'likely snow ' + onDay(view)}, ${compass(b)}, ${site(hit)}, ${say(hit)}.`);
   }
   // the other kind of ground, and how sure we are
-  const second = !hit ? null : hit.top != null ? low : hit.km ? high : null, notes = [];
-  if (hit && view < 0 && hit.top != null && peaks[hit.top].sat === false) notes.push(`Estimated from this season’s weather. The satellite hadn’t picked it up on ${dateOf(meta.satellite)}.`);
-  if (second && second.km > 1) notes.push(`${hit.top != null ? 'On lower ground' : 'On the tops'}: ${far(second.km).toLowerCase()}, ${site(second)}, ${say(second)}.`);
-  if (byRoad && hit?.km) {
-    if (road) {
-      notes.length = 0;
-      notes.push(`Roughly ${drive(road.secs)} of driving in clear conditions${road.ferry ? ', including a ferry or car train' : ''}.`);
-      if (road.top != null || road.walk > 10) notes.push(road.walk < 1 ? 'The road runs close to the top.' : `The road ends ${walked(road.walk)} short of the ${road.top != null ? 'top' : 'snow'}.`);
-      if (view < 0 && road.top != null && peaks[road.top].sat === false) notes.push(`Snow estimated from this season’s weather; the satellite hadn’t picked it up on ${dateOf(meta.satellite)}.`);
-      notes.push(`Nearest in a straight line: ${far(hit.km).toLowerCase()}, ${site(hit)}.`);
-    } else notes.unshift(roadState === undefined ? 'Working out the roads… Straight line for now.' : roadState === 'error' ? 'Road distances aren’t available here right now, so this is the straight line. The link below opens the drive in Google Maps.' : 'No road route to snow found, so this is the straight line.');
+  const notes = [], shown = road || hit;
+  if (roadFailed) notes.push('The road service can’t be reached from here, so this is the straight line.');
+  if (byRoad && canDrive && !road) notes.push(roadState === undefined ? 'Working out the roads… Straight line for now.' : 'No road route to snow found, so this is the straight line.');
+  if (road) {
+    notes.push(`Roughly ${drive(road.secs)} of driving in clear conditions${road.ferry ? ', including a ferry or car train' : ''}.`);
+    if (road.top != null || road.walk > 10) notes.push(road.walk < 1 ? 'The road runs close to the top.' : `The road ends ${walked(road.walk)} short of the ${road.top != null ? 'top' : 'snow'}.`);
   }
+  if (shown && view < 0 && shown.top != null && peaks[shown.top].sat === false) notes.push(`Estimated from this season’s weather: the satellite hadn’t picked it up on ${dateOf(meta.satellite)}.`);
   $('other').textContent = notes.join(' ');
-  $('roadnote').hidden = !byRoad || !hit?.km || roadState === 'error';
-  $('drive').hidden = !byRoad || !hit?.km || roadState === undefined || roadState === null;
+  $('roadnote').hidden = !byRoad || !canDrive;
+  $('drive').hidden = !road && !roadFailed;
   if (!$('drive').hidden) {
     const to = road ? [road.end[1], road.end[0]] : [hit.lat, hit.lon];
     $('drivelink').href = `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${me.lat.toFixed(2)},${me.lon.toFixed(2)}&destination=${to.map(v => v.toFixed(4)).join(',')}`;
   }
+
+  // the other nearest places, each one a button
+  const same = (a, b) => !!a && !!b && a.top === b.top && a.i === b.i;
+  const list = shortList(roadState || snowy()), abroad = nearTown(me.lat, me.lon)?.town.cc;
+  if (shown?.km && !list.some(c => same(c, shown))) list.push(road || snowy().find(c => same(c, shown)) || shown);
+  list.sort((a, b) => a.km - b.km);
+  $('nexthead').textContent = `${best && !best.km ? 'More snow nearby' : 'Nearest snow'}${view < 0 ? '' : ' ' + onDay(view)}${road ? ', by road' : ''}`;
+  $('nexthead').hidden = !list.length;
+  $('next').replaceChildren(...list.map(c => {
+    const li = document.createElement('li'), b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'), d = document.createElement('small');
+    const q = c.top != null ? peaks[c.top] : null, near = nearTown(c.lat, c.lon), f = split(c.km), seen = view < 0 ? confirmed(c) : null;
+    const land = near && near.town.cc !== abroad ? country(near.town.cc) : '';
+    b.type = 'button'; b.setAttribute('aria-pressed', same(c, shown));
+    n.textContent = (f.under ? '<' : '') + f.text;
+    const unit = document.createElement('i'); unit.textContent = f.unit === 'miles' ? 'mi' : 'km'; n.append(unit);
+    const name = q?.name || (near ? (near.km < 20 ? 'Near ' : 'Towards ') + near.town.name : 'Remote ground');
+    t.textContent = land ? `${name}, ${land}` : name;
+    d.textContent = [q ? `${tall(q.high)} top` : 'Lower ground',
+      view < 0 ? (q ? lyingText(c.top) : roughly(depth(c.i))) : `${pct(q ? topLayer(1, view, c.top) : chance(view, c.i))} chance`,
+      seen === true ? 'seen by satellite' : view < 0 && q ? 'estimated' : ''].filter((x, k, a) => x && !(k === 2 && /satellite/.test(a[1]))).join(', ');
+    t.append(d); b.append(n, t); li.append(b);
+    b.onclick = () => { picked = c; roadFailed = false; map.closePopup(); render(true); $('next').querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+      $('answer').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
+    return li;
+  }));
 
   $('dayhead').textContent = own !== null ? `Snow lying, then the chance of new snow, on ${me.name}` : `Snow lying, then the chance of new snow, in ${me.name}`;
   // surer days are set heavier and wider
@@ -504,7 +571,8 @@ function render(refit) {
   if (view < 0 && units === 'us') cuts[0] = '½';
   $('legend').innerHTML = `${view < 0 ? `Snow lying, ${units === 'us' ? 'inches' : 'cm'}, tops included` : `Chance of snow ${onDay(view)}, tops included`}<div>${[['0', BARE], ...cuts.map((c, k) => [c, TONES[k]])].map(([t, c]) => `<span><i style="background:rgb(${c})"></i>${t}${view < 0 ? '' : '%'}</span>`).join('')}</div>`;
 
-  const box = drawRoute(hit, road);
+  const box = drawRoute(road || hit, road);
+  for (const c of list) if (!same(c, shown)) L.circleMarker([c.lat, c.lon], { radius: 5, color: '#10262b', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(route);
   if (refit) map.fitBounds(box, { paddingTopLeft: [56, 72], paddingBottomRight: [56, 104], maxZoom: 7, animate: fitted });
   fitted = true;
   drawTowns();
@@ -512,7 +580,7 @@ function render(refit) {
 }
 
 function setPlace(p, note = '') {
-  me = p; store.set('place', p);
+  me = p; picked = null; roadFailed = false; store.set('place', p);
   if (me.top != null && !peaks[me.top]) me.top = null;
   $('note').textContent = note;
   render(true);
@@ -575,12 +643,12 @@ $('locate').onclick = () => {
 };
 $('days').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  view = +b.dataset.v; map.closePopup(); tiles.redraw(); render(true);
+  view = +b.dataset.v; picked = null; roadFailed = false; map.closePopup(); tiles.redraw(); render(true);
   $('days').querySelector('[aria-pressed=true]').focus({ preventScroll: true });
 };
 $('mode').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  byRoad = b.dataset.m === 'road'; map.closePopup(); render(true);
+  byRoad = b.dataset.m === 'road'; picked = null; roadFailed = false; map.closePopup(); render(true);
 };
 $('units').onchange = e => { units = e.target.value; store.set('units', units); map?.closePopup(); render(); };
 
