@@ -82,3 +82,7 @@ docs/ ASSET_SPEC.md, STATUS.md
 
 * **Markers never drift.** Every marker is a child of an anchor object inside the rig hierarchy.
 * **No per-frame React renders.** Per-frame data lives in `lib/runtime.ts`.
+
+## Also in this repository
+
+[`distance-to-snow/`](distance-to-snow/) is a separate static site: a world map of the chance of snow and how far away the nearest snow is. It shares no code with the bee explorer.
