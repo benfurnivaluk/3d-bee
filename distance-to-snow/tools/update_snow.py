@@ -11,6 +11,8 @@ Forecast squares are 25 km averages, so mountains are worked out separately. For
 each square (data/peaks.bin) the air is cooled by 6.5 C per 1,000 m of extra height, and the rain and
 snow in each six hours are split again at that temperature. Snow depth on the tops is a running total of
 the season's falls and melt, kept in tools/season.npz so that each run only adds the new days.
+
+For the UK and Ireland the first two days or so come from HARMONIE, on a 2 km grid: see harmonie.py.
 """
 import gzip, http.client, json, os, sys, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -23,6 +25,8 @@ import rasterio
 from rasterio.enums import Resampling
 from rasterio.transform import from_origin
 from rasterio.warp import reproject
+
+import harmonie
 
 HOSTS = ["https://storage.googleapis.com/ecmwf-open-data",
          "https://data.ecmwf.int/forecasts",
@@ -122,12 +126,12 @@ def snow_share(t):
 def read_peaks():
     rows = [l.split("\t") for l in gzip.decompress((OUT / "peaks.bin").read_bytes()).decode().splitlines()]
     cell, high, ground = (np.array([float(r[k]) for r in rows]) for k in (0, 3, 4))
-    return cell.astype(int), (high - ground).astype("f4")
+    return cell.astype(int), (high - ground).astype("f4"), ground, *(np.array([float(r[k]) for r in rows]) for k in (1, 2))
 
 
-def pack(water, fall, temp):
+def pack(water, fall, temp, share=None):
     """One six-hour step of snowfall, rain and melt. `fall` in mm of water, `temp` in C. Returns water, snowfall."""
-    share = snow_share(temp)
+    share = snow_share(temp) if share is None else share
     warm = np.maximum(temp, 0)
     new = fall * share
     # rain melts snow too: each mm brings its own heat
@@ -146,6 +150,23 @@ class Points:
 
     def read(self, grid):
         return grid.ravel()[self.where]
+
+
+class Sharp:
+    """HARMONIE for the UK and Ireland, at the places in `at`: `who` is their numbers there, and `low` marks the ordinary ground."""
+    def __init__(self, pool, at, now, run, soon, height, ground, lat, lon):
+        y, x = np.divmod(at.ground, NX)
+        lat, lon = np.concatenate([np.tile(lat, 3), 90 - y / 4]), np.concatenate([np.tile(lon, 3), x / 4 - 180])
+        level = np.concatenate([(ground + at.drop[at.high].reshape(3, -1) / LAPSE).ravel(), height.ravel()[at.ground]])
+        self.who = np.flatnonzero(harmonie.islands(lat, lon))
+        self.low = self.who >= 3 * at.peaks
+        self.cells = at.where[self.who[self.low]]                    # the squares, and where each summit is in the list
+        self.top = np.flatnonzero((self.who >= 2 * at.peaks) & ~self.low)
+        self.summits = self.who[self.top] - 2 * at.peaks
+        h = harmonie.Harmonie(pool, lat[self.who], lon[self.who], level[self.who], self.low)
+        self.single, self.run = h.single(now, sorted({*soon, *(run + timedelta(hours=k) for k in range(0, DAYS * 24 + 1, 6))}))
+        self.likely, self.newest = h.likely(now, [run + timedelta(hours=k) for k in range(6, DAYS * 24 + 1, 6)])
+        self.last = max(self.likely)
 
 
 def season(pool, at, until, lying):
@@ -186,7 +207,7 @@ def season(pool, at, until, lying):
     return water, recent, (keep, stored)
 
 
-def falling(pool, when, cell, rise, land):
+def falling(pool, when, cell, rise, land, sharp=None):
     """Snowfall in each three hours after `when`, on the ground and on the tops, in fiftieths of a cm."""
     def one(step):
         b = base(when, step, "oper", "fc")
@@ -196,18 +217,29 @@ def falling(pool, when, cell, rise, land):
 
     out, steps = [], list(pool.map(one, (0, *SOON)))
     small = lambda cm: np.clip(np.rint(cm * 50), 0, 255)
-    for (sf0, tp0, t0), (sf1, tp1, t1) in zip(steps, steps[1:]):
+    times = [when + timedelta(hours=h) for h in (0, *SOON)]
+    for (sf0, tp0, t0), (sf1, tp1, t1), a, b in zip(steps, steps[1:], times, times[1:]):
         ground = np.maximum(sf1 - sf0, 0) * 1000 * SNOW_RATIO / 10
         top = np.maximum(tp1 - tp0, 0) * 1000 * snow_share((t0 + t1) / 2) * SNOW_RATIO / 10
+        if sharp and a in sharp.single and b in sharp.single:
+            (r0, s0, c0), (r1, s1, c1) = sharp.single[a], sharp.single[b]
+            snow, rain = np.maximum(s1 - s0, 0), np.maximum(r1 - r0, 0)
+            ground.ravel()[sharp.cells] = snow[sharp.low] * SNOW_RATIO / 10
+            top[sharp.summits] = np.maximum(snow, rain * snow_share((c0 + c1) / 2))[sharp.top] * SNOW_RATIO / 10
         out += [spread(small(ground), land).ravel(), small(np.maximum(top, ground.ravel()[cell])).astype("u1")]
     return np.concatenate(out)
 
 
-def temperatures(pool, when, run, land):
+def temperatures(pool, when, run, land, sharp=None):
     """Air temperature 2 m above each square's average ground, one file each: at the end of each three hours after
     `when` (now0, now1...), then the coldest and the mildest of each day (day0, day1...).
     Whole degrees C + 100, each value less the one to its west."""
-    read = lambda at, step: next(field(b, r) for b in [base(at, step, "oper", "fc")] for r in index(b, {"2t"})) - 273.15
+    def read(at, step):
+        grid = next(field(b, r) for b in [base(at, step, "oper", "fc")] for r in index(b, {"2t"})) - 273.15
+        if sharp and at + timedelta(hours=step) in sharp.single:
+            grid = grid.copy()
+            grid.ravel()[sharp.cells] = sharp.single[at + timedelta(hours=step)][2][sharp.low]
+        return grid
     soon = list(pool.map(lambda h: read(when, h), SOON))
     week = np.stack(list(pool.map(lambda h: read(run, h), range(0, DAYS * 24 + 1, 6))))
     days = [week[d * 4:d * 4 + 5] for d in range(DAYS)]
@@ -297,10 +329,12 @@ def main_hours(parts):
     return best
 
 
-def tops_forecast(pool, run, at, members, daily, water, recent, depth):
+def tops_forecast(pool, run, at, members, daily, water, recent, depth, sharp=None):
     """New snow (cm) per day, member and height (halfway, top), the rating byte per day and point,
     when the snow falls per day and point (see main_hours), and the depth (cm) lying at the end of each day,
-    in the middle run: first starting from `depth`, the snow lying now, then as if the ground were bare now."""
+    in the middle run: first starting from `depth`, the snow lying now, then as if the ground were bare now.
+    `daily` is each member's new snow on the ground of each summit's square. With `sharp`, HARMONIE's amounts replace the
+    members' own for as long as they last, and the new snow (cm) on its ground squares is returned too, by day and member."""
     def one(job):
         step, n = job
         b = base(run, step, "enfo", "ef")
@@ -322,20 +356,38 @@ def tops_forecast(pool, run, at, members, daily, water, recent, depth):
     thick = np.where(water[0] > 0, depth / np.maximum(water[0], 1e-6), 0)     # cm per mm of water in today's snow
     middle = lambda x: np.partition(x, many // 2, axis=0)[many // 2]
     lying = []
-    ratings, hours, old = [], [], None
+    ratings, hours, islands, old = [], [], [], None
     for step in steps:
         new = list(pool.map(one, [(step, n) for n in members]))
+        better = sharp.likely.get(run + timedelta(hours=step)) if sharp else None
+        if better:
+            rain, snow, mildness = better
+            mildness = harmonie.shuffle(mildness, np.stack([x["2t"][sharp.who] for x in new]))
+            for m in range(many):
+                new[m]["2t"][sharp.who] = mildness[m] + 273.15 + at.drop[sharp.who]
         if old:
             if step % 24 == 6:
                 snowed, warm, mean = np.zeros_like(water), np.full_like(water, -99), np.zeros_like(water)
                 parts = np.zeros((many, 4, water.shape[1]), "f4")
 
+            if better:
+                rain = harmonie.shuffle(rain, np.stack([np.maximum(b["tp"] - a.get("tp", 0), 0)[sharp.who] for a, b in zip(old, new)]) * 1000)
+                mild = np.stack([(a["2t"] + b["2t"])[sharp.who] / 2 for a, b in zip(old, new)]) - 273.15 - at.drop[sharp.who]
+                part = snow_share(mild)
+                # on ordinary ground HARMONIE says itself how much is snow
+                snow = harmonie.shuffle(snow[:, sharp.low], (rain * (part + .01))[:, sharp.low])
+                part[:, sharp.low] = np.clip(snow / np.maximum(rain[:, sharp.low], 1e-6), 0, 1)
+                rain[:, sharp.low] = np.maximum(rain[:, sharp.low], snow)
+
             def carry(m):
                 a, b = old[m], new[m]
                 fall = np.maximum(b["tp"] - a.get("tp", 0), 0) * 1000
                 temp = (a["2t"] + b["2t"]) / 2 - 273.15 - at.drop
-                water[m], fell = pack(water[m], fall, temp)
-                fresh[m], _ = pack(fresh[m], fall, temp)
+                share = snow_share(temp)
+                if better:
+                    fall[sharp.who], share[sharp.who] = rain[m], part[m]
+                water[m], fell = pack(water[m], fall, temp, share)
+                fresh[m], _ = pack(fresh[m], fall, temp, share)
                 snowed[m] += fell
                 parts[m, step // 6 % 4 - 1] = fell
                 np.maximum(warm[m], temp, out=warm[m])
@@ -344,6 +396,8 @@ def tops_forecast(pool, run, at, members, daily, water, recent, depth):
             if step % 24 == 0:
                 out[step // 24 - 1] = snowed[:, at.peaks:3 * at.peaks].reshape(many, 2, -1)
                 hours.append(main_hours(parts))
+                if sharp and run + timedelta(hours=step - 18) <= sharp.last:
+                    islands.append(snowed[:, sharp.who[sharp.low]] * SNOW_RATIO / 10)
                 recent = recent[1:] + [(snowed, warm, mean)]
                 # the middle run decides
                 ratings.append(rate(*(middle(x) for x in judge(water, recent))))
@@ -354,7 +408,12 @@ def tops_forecast(pool, run, at, members, daily, water, recent, depth):
                 lying.append(np.stack([middle(bare + (water - fresh) * packed), middle(bare)]))
         old = new
     # never less snow up high than the model already gives the ground below
-    return np.maximum(out * SNOW_RATIO / 10, daily[:, :, None]), np.stack(ratings), np.stack(hours), np.stack(lying)
+    if islands:
+        spot = np.full(ROWS * NX, -1); spot[sharp.cells] = np.arange(len(sharp.cells))
+        spot = spot[at.cell]
+        for d, cm in enumerate(islands):
+            daily[d][:, spot >= 0] = cm[:, spot[spot >= 0]]
+    return np.maximum(out * SNOW_RATIO / 10, daily[:, :, None]), np.stack(ratings), np.stack(hours), np.stack(lying), islands
 
 
 def log8(cm):
@@ -387,7 +446,7 @@ def main():
     if run is None:
         sys.exit("No complete ensemble run for today or yesterday.")
     when = newest_ground()
-    cell, rise = read_peaks()
+    cell, rise, foot, *place = read_peaks()
     print(f"ensemble {run:%F %Hz}, ground {when:%F %Hz}, {len(cell)} summits", flush=True)
 
     with ThreadPoolExecutor(12) as pool:
@@ -398,9 +457,17 @@ def main():
         height = np.clip(np.rint(g["z"] / 9.80665 / 25), 0, 254).astype("u1")
         height[~land] = 255                                          # 255 marks sea
 
-        soon = falling(pool, when, cell, rise, land)
-        air = temperatures(pool, when, run, land)
+        at = Points(cell, rise, land)
+        try:
+            sharp = Sharp(pool, at, now, run, [when + timedelta(hours=h) for h in (0, *SOON)], g["z"] / 9.80665, foot, *place)
+            print(f"HARMONIE {sharp.newest:%F %Hz} for {len(sharp.cells)} squares and {len(sharp.top)} summits, to {sharp.last:%F %Hz}", flush=True)
+        except Exception as e:                                       # the ECMWF forecast does for everywhere without it
+            sharp = None
+            print(f"::warning::No HARMONIE forecast for the UK and Ireland today: {type(e).__name__} {e}", flush=True)
+        soon = falling(pool, when, cell, rise, land, sharp)
+        air = temperatures(pool, when, run, land, sharp)
         first, extra = [height, spread(log8(depth), land)], {"mid": [], "high": []}
+        days = []
         before, members, daily = None, None, []
         for day in range(1, DAYS + 1):
             b = base(run, day * 24, "enfo", "ef")
@@ -412,19 +479,24 @@ def main():
             cm = (total - before if before is not None else total) * 1000 * SNOW_RATIO / 10  # m of water to cm of snow
             before = total
             daily.append(cm.reshape(len(who), -1)[:, cell])
-            first.append(spread(np.rint((cm >= 1).mean(0) * 100), land))
             ranked = np.sort(cm, axis=0)
-            extra["mid"].append(spread(log8(ranked[len(who) // 2]), land))
-            extra["high"].append(spread(log8(ranked[int(len(who) * .9)]), land))
+            days.append([np.rint((cm >= 1).mean(0) * 100), ranked[len(who) // 2], ranked[int(len(who) * .9)]])
         print("ground forecast done", flush=True)
 
-        at = Points(cell, rise, land)
         lying = np.minimum(g["sd"].ravel()[at.ground] * 1000, 60000)
         water, recent, (kept_day, kept) = season(pool, at, run, lying)
         now_snow = judge(water, recent)
         # on the ground, go by the measured depth
         now_snow = (np.concatenate([now_snow[0][at.high], depth.ravel()[at.ground]]), *now_snow[1:])
-        tops, ahead, hours, lying_ahead = tops_forecast(pool, run, at, members, np.stack(daily), water, recent, now_snow[0])
+        tops, ahead, hours, lying_ahead, islands = tops_forecast(pool, run, at, members, np.stack(daily), water, recent, now_snow[0], sharp)
+        for d, (chance, mid, high) in enumerate(days):
+            if d < len(islands):
+                ranked = np.sort(islands[d], axis=0)
+                chance.ravel()[sharp.cells] = np.rint((ranked >= 1).mean(0) * 100)
+                mid.ravel()[sharp.cells], high.ravel()[sharp.cells] = ranked[len(members) // 2], ranked[int(len(members) * .9)]
+            first.append(spread(chance, land))
+            extra["mid"].append(spread(log8(mid), land))
+            extra["high"].append(spread(log8(high), land))
         print("summit forecast done", flush=True)
         seen, seen_day = seen_job.result()
 
@@ -452,7 +524,7 @@ def main():
 
     meta = {"run": run.isoformat(), "ground": when.isoformat(), "satellite": seen_day.isoformat(), "peaks": len(cell), "falling": len(SOON), "built": now.isoformat(timespec="seconds"),
             "days": [(run + timedelta(d)).strftime("%Y-%m-%d") for d in range(DAYS)],
-            "members": len(members), "rows": ROWS, "cols": NX, "step": 0.25, "north": 90, "west": -180}
+            "members": len(members), "harmonie": sharp and {"run": sharp.newest.isoformat(), "until": sharp.last.isoformat()}, "rows": ROWS, "cols": NX, "step": 0.25, "north": 90, "west": -180}
     (OUT / "air").mkdir(parents=True, exist_ok=True)
     (OUT / "lying").mkdir(exist_ok=True)
     blobs = {"snow.bin": gzip.compress(np.stack(first).tobytes(), 9, mtime=0),

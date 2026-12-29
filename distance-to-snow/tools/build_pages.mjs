@@ -80,7 +80,7 @@ const page = (path, title, about, body) => `<!DOCTYPE html>
 <main>
 ${body}
 </main>
-<footer><p>Updated ${updated}. Estimates from ECMWF forecasts and the US National Ice Center’s satellite snow map, so the real depth can differ.</p>
+<footer><p>Updated ${updated}. Estimates from ECMWF and HARMONIE (DMI) forecasts and the US National Ice Center’s satellite snow map, so the real depth can differ.</p>
 <p><a href="/places">All places</a> <a href="/#ready">Snow safety</a> <a href="/#privacy">Privacy</a></p></footer>
 </body>
 </html>

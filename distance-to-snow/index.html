@@ -19,7 +19,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2312343b'/%3E%3Cpath d='M16 5v22M6.5 10.5l19 11M25.5 10.5l-19 11' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <main>
@@ -144,10 +144,11 @@
       <p>The rating is about the snow, not safety. Fresh snow often raises the avalanche danger, so always follow the local avalanche bulletin.</p>
       <h2>How it works</h2>
       <p>The European weather centre (ECMWF) runs its forecast <span id="runs">50</span> times with slightly different starting conditions. If 30 of 50 runs bring a place at least 1 cm of new snow in a day, its chance is 60%. “Likely” means 50% or more. Days run midnight to midnight UTC.</p>
+      <p id="sharper" hidden>In the UK and Ireland, the first two days or so come from HARMONIE, a sharper forecast on a 2 km grid, run many times over by a group of European weather services. ECMWF carries on from there.</p>
       <p>Those forecasts describe the average ground in squares about 25 km wide, which flattens mountains. So wherever a summit stands well above its square, <span id="tops"></span> of them worldwide, the air is cooled by 6.5 °C for every 1,000 m of extra height, and the rain and snow are worked out again at that temperature.</p>
       <p>Snow lying on the tops is a running total of this season’s snowfall and melting. It is an estimate: wind, avalanches and shade are left out, so depths can be well off, most of all on tropical peaks and glaciers.</p>
       <p>North of the equator it is checked against the daily US satellite snow map, which is about 1 km sharp. Where the satellite sees bare ground, a top only counts with an estimated 20 cm or more, and is marked “estimated”. When this was tested on 28 December 2026, the estimate and the satellite agreed on 9 in 10 mountain squares.</p>
-      <p>“Snowing now” is ECMWF’s newest single forecast for the current three hours, counting anywhere due at least 0.2 cm. It is a forecast, not a radar or a weather station, so light showers can be missed or misplaced.</p>
+      <p>“Snowing now” is the newest single forecast for the current three hours, counting anywhere due at least 0.2 cm. It is a forecast, not a radar or a weather station, so light showers can be missed or misplaced.</p>
       <p>“Reported by an airport” is a real observation: a person or a sensor at an airport says snow is falling. Reports are collected every few minutes and dropped after 90. Few airports are in the mountains, so most mountain snow is only in the forecast.</p>
       <p>Snow on the ground, away from summits, is the weather centre’s measured average for each square. In flat country, squares where the satellite sees snow but the average shows none are added, with the depth unknown.</p>
       <p>Tap the map for the snow, its height and the temperature at any spot. On a forecast day, “Lying” is the snow expected on the ground at the end of that day: what is there now, less melting, plus new snow, in the middle one of the 50 forecasts. The forecast’s 25 km squares are spread over hills measured every 2 km, so the picture is sharper than the forecast behind it: treat it as an estimate. The map’s colours are for the highest ground around each spot, so a valley inside a white area can be bare: tap it to see.</p>
@@ -155,7 +156,7 @@
       <p>Lower hills between a summit and its valley can hold snow too, so the nearest snow may be a little closer than shown. </p>
       <p>Distances are straight lines. Your location stays in this browser. The Google Maps link sends it to Google, rounded to about 1 km, only if you open it. Routes there may not allow for snow or winter road closures. Don’t use this page for avalanche or mountain safety decisions.</p>
       <p id="stamp"></p>
-      <p>Contains modified <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF open data</a> and <a href="https://www.geonames.org/">GeoNames</a> places, both <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Satellite snow: <a href="https://nsidc.org/data/g02156">US National Ice Center, IMS</a>. Airport reports: <a href="https://aviationweather.gov/">US Aviation Weather Center</a>. Heights: USGS GMTED2010. Outlines: Natural Earth.</p>
+      <p>Contains modified <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF open data</a>, HARMONIE forecasts from the <a href="https://www.dmi.dk/friedata">Danish Meteorological Institute</a> and <a href="https://www.geonames.org/">GeoNames</a> places, all <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Satellite snow: <a href="https://nsidc.org/data/g02156">US National Ice Center, IMS</a>. Airport reports: <a href="https://aviationweather.gov/">US Aviation Weather Center</a>. Heights: USGS GMTED2010. Outlines: Natural Earth.</p>
     </details>
   </section>
 
@@ -170,7 +171,7 @@
   <div><button type="button" id="cookies-yes">Accept</button><button type="button" id="cookies-no">Decline</button></div>
 </section>
 <script src="vendor/leaflet.js"></script>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 <script src="analytics.js?v=4"></script>
 </body>
 </html>

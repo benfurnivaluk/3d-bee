@@ -7,12 +7,13 @@ const UNSEEN = 20;                       // cm a top needs when the satellite se
 const SOUTH = 5;                         // cm a top needs where there is no satellite map
 /* Map colours, the same rock, ice and ink as the panel: bare ground, then five steps of snow */
 const PALETTES = {
-  light: { bare: [101, 146, 172], tones: [[200, 221, 232], [221, 234, 241], [236, 244, 248], [247, 251, 253], [255, 255, 255]], odds: [[122, 163, 186], [152, 186, 204], [222, 235, 242], [240, 247, 250], [255, 255, 255]], shade: [12, 42, 59], drift: [96, 150, 182], coast: '#0c2a3b', border: 'rgba(12,42,59,.5)', river: 'rgba(28,88,122,.6)' },
-  dark: { bare: [43, 79, 99], tones: [[150, 183, 201], [186, 209, 221], [214, 229, 237], [237, 244, 248], [255, 255, 255]], odds: [[62, 100, 121], [88, 126, 147], [190, 212, 223], [225, 237, 243], [255, 255, 255]], shade: [4, 18, 28], drift: [70, 120, 150], coast: '#04121c', border: 'rgba(4,18,28,.6)', river: 'rgba(11,40,58,.7)' }
+  light: { bare: [101, 146, 172], tones: [[200, 221, 232], [221, 234, 241], [236, 244, 248], [247, 251, 253], [255, 255, 255]], odds: [[122, 163, 186], [152, 186, 204], [222, 235, 242], [240, 247, 250], [255, 255, 255]], deep: [[196, 218, 230], [225, 237, 244], [255, 255, 255], [184, 167, 238], [112, 78, 206]], shade: [12, 42, 59], drift: [96, 150, 182], coast: '#0c2a3b', border: 'rgba(12,42,59,.5)', river: 'rgba(28,88,122,.6)' },
+  dark: { bare: [43, 79, 99], tones: [[150, 183, 201], [186, 209, 221], [214, 229, 237], [237, 244, 248], [255, 255, 255]], odds: [[62, 100, 121], [88, 126, 147], [190, 212, 223], [225, 237, 243], [255, 255, 255]], deep: [[146, 180, 199], [198, 217, 228], [255, 255, 255], [176, 156, 238], [124, 88, 222]], shade: [4, 18, 28], drift: [70, 120, 150], coast: '#04121c', border: 'rgba(4,18,28,.6)', river: 'rgba(11,40,58,.7)' }
 };
 const isDark = matchMedia('(prefers-color-scheme: dark)');
-/* For the forecast, only likely snow (50% or more) is near white */
-const palette = () => { const p = themed(); return view >= 0 ? { ...p, tones: p.odds } : p; };
+const WHITE = [255, 255, 255];
+/* For the forecast, only likely snow (50% or more) is near white. For depth, 15 cm is white and the deepest snow is violet */
+const palette = () => { const p = themed(); return depthDay() || view === -1 ? { ...p, tones: p.deep } : view >= 0 ? { ...p, tones: p.odds } : p; };
 const themed = () => PALETTES[document.documentElement.dataset.theme || (isDark.matches ? 'dark' : 'light')] || PALETTES.light;
 const FALLS = [.2, .5, 1, 2, 4];         // cm in three hours; the first counts as snowing
 const CHANCE = [10, 30, 50, 70, 90], DEEP = [1, 5, 15, 40, 100];
@@ -21,6 +22,7 @@ let meta, snow, tops, ratings, ground, fall3 = null, onlySeen, terrain, relief =
 let days = [];                           // indexes of forecast days that are not over
 let me = null, view = -1;                // view: -2 = snowing now, -1 = lying now, otherwise a forecast day
 let units = 'km';
+let byDepth = false;                     // on a forecast day, colour the map by the snow lying that night, not the chance
 let map, tiles, route, towns, fitted = false;
 
 /* ---------- small helpers ---------- */
@@ -120,6 +122,7 @@ function aheadReady(d) {
   if (d >= 0 && !aheads.has(d + ' job')) aheads.set(d + ' job', load(`lying/day${d}.bin`).then(q => { if (q.length !== (size() + 2 * peaks.length) * 2) throw new Error('wrong size'); aheads.set(d, q); }).catch(e => console.warn('lying:', e)));
   return aheads.get(d + ' job');
 }
+const depthDay = () => byDepth && view >= 0 && aheads.has(view);
 const spotReady = v => Promise.race([Promise.all([airReady(v), aheadReady(v)]), new Promise(r => setTimeout(r, 4000))]);
 /* Degrees C in view v at a place h metres high, or null: [now], or [low, high] for a day.
    Air is taken to cool by 6.5 degrees for every 1,000 m, as it is for the snow */
@@ -637,9 +640,9 @@ function paint(canvas, z, tx, ty, px, near) {
     }
   }
 
-  const cols = meta.cols, cuts = view === -2 ? FALLS.map(c => c * 50) : view < 0 ? DEEP.map(logByte) : CHANCE;
+  const cols = meta.cols, cuts = view === -2 ? FALLS.map(c => c * 50) : view < 0 || depthDay() ? DEEP.map(logByte) : CHANCE;
   const side = 256, img = new ImageData(side, side), half = 0.5 / side, unseen = logByte(UNSEEN);
-  const at = (i, h) => cellValue(i, h, view);
+  const night = depthDay() ? [{ day: view, bare: false }, { day: view, bare: true }] : null, from = night ? -1 : view;
   for (let y = 0; y < side; y++) {
     const m = y0 + (y / side + half) * w, lat = latOf(m);
     const fr = Math.max(0, Math.min(meta.rows - 1.001, (meta.north - lat) / meta.step)), r = Math.floor(fr), v = fr - r;
@@ -663,14 +666,17 @@ function paint(canvas, z, tx, ty, px, near) {
         h = mix(hs) + max - mean;
       }
       const a = r * cols, b = a + cols;
-      let val = (at(a + c, h) * (1 - u) + at(a + c1, h) * u) * (1 - v) + (at(b + c, h) * (1 - u) + at(b + c1, h) * u) * v;
-      if (view === -1 && sat) {
+      const look = w => (cellValue(a + c, h, w) * (1 - u) + cellValue(a + c1, h, w) * u) * (1 - v) + (cellValue(b + c, h, w) * (1 - u) + cellValue(b + c1, h, w) * u) * v;
+      let val = look(from), sure = false;
+      if (from === -1 && sat) {
         const s = seenShare(sy, deg * 20 - .5);
-        if (s >= .5) val = Math.max(val, cuts[0]); else if (val < unseen) val = 0;
+        if (s >= .5) { sure = val < cuts[0]; val = Math.max(val, cuts[0]); } else if (val < unseen) val = 0;
       }
+      // the snow lying that night: where there is none now, only new snow counts, as on the card
+      if (night) { val = look(night[val > 0 ? 0 : 1]); if (sure) val = Math.max(val, cuts[0]); }
       let k = 4; while (k >= 0 && val < cuts[k]) k--;
-      const col = unknown ? pal.tones[4] : k < 0 ? pal.bare : pal.tones[k], o = (y * side + x) * 4, l = lit && !unknown ? (near ? soft() : mix(light)) : 0;
-      const to = l > 0 ? pal.tones[4] : k < 0 ? pal.shade : pal.drift, by = l > 0 ? l * (k < 0 ? .2 : .8) : -l * (k < 0 ? .62 : .5);   // shadows on snow are blue, not grey
+      const col = unknown ? WHITE : k < 0 ? pal.bare : pal.tones[k], o = (y * side + x) * 4, l = lit && !unknown ? (near ? soft() : mix(light)) : 0;
+      const to = l > 0 ? WHITE : k < 0 ? pal.shade : pal.drift, by = l > 0 ? l * (k < 0 ? .2 : .8) : -l * (k < 0 ? .62 : .5);   // shadows on snow are blue, not grey
       for (let j = 0; j < 3; j++) img.data[o + j] = col[j] + (to[j] - col[j]) * by;
       img.data[o + 3] = 255;
     }
@@ -735,9 +741,15 @@ const SnowTiles = L.GridLayer.extend({
   }
 });
 
-/* The chance of snow beside a name on the forecast map, where there is any worth showing */
+/* The chance of snow beside a name on the forecast map, or its depth, where there is any worth showing */
 function labelOdds(p) {
-  if (view < 0) return '';
+  if (view === -2) return '';
+  if (view < 0 || depthDay()) {
+    const i = p.high ? null : cellAt(p.lat, p.lon); if (!p.high && (i === null || onlySeen[i])) return '';
+    const now = p.high ? (lyingOnTop(p.id) ? topDepth(p.id) : 0) : depth(i) >= LYING ? depth(i) : 0, q = view < 0 ? null : aheads.get(view), half = size() + 2 * peaks.length;
+    const cm = q ? uncm(q[(now ? 0 : half) + (p.high ? size() + peaks.length + p.id : i)]) : now;
+    return cm >= LYING ? depthText(cm) : '';
+  }
   const i = p.high ? null : cellAt(p.lat, p.lon), odds = p.high ? topLayer(1, view, p.id) : i === null ? 0 : chance(view, i);
   return odds >= 10 ? pct(odds) : '';
 }
@@ -1116,6 +1128,7 @@ function render(refit) {
 
   $('search').value = me.name;
   $('search').classList.toggle('long', me.name.length > 15);
+  if (byDepth && view >= 0 && !aheads.has(view)) aheadReady(view).then(() => { if (depthDay()) { tiles.redraw(); render(); drawTowns(); } });
   drawViews();
   $('arrow').toggleAttribute('hidden', !hit || !hit.km);
   offerCompass();
@@ -1274,9 +1287,10 @@ function render(refit) {
   $('onecm').textContent = units === 'us' ? '0.4 in (1 cm)' : '1 cm';
   $('stamp').textContent = `Forecast made ${dateOf(meta.run)}, ${meta.run.slice(11, 16)} UTC. Snow depth on low ground: ${dateOf(meta.ground)}, ${meta.ground.slice(11, 16)} UTC. Satellite map: ${dateOf(meta.satellite)}.`;
 
-  const cuts = view === -2 ? FALLS.map(c => units === 'us' ? (c / 2.54).toFixed(1) : c) : view < 0 ? DEEP.map(c => units === 'us' ? Math.max(1, Math.round(c / 2.54)) : c) : CHANCE;
-  if (view === -1 && units === 'us') cuts[0] = '½';
-  $('legend').innerHTML = `${view === -2 ? `Snowing now, ${units === 'us' ? 'inches' : 'cm'} in 3 hours` : view < 0 ? `Snow lying, ${units === 'us' ? 'inches' : 'cm'}, tops included` : `Chance of snow ${onDay(view)}, tops included`}<div>${[['0', palette().bare], ...cuts.map((c, k) => [c, palette().tones[k]])].map(([t, c]) => `<span><i style="background:rgb(${c})"></i>${t}${view < 0 ? '' : '%'}</span>`).join('')}</div>${view < 0 && reports.length ? `<p>${FLAKE.replace('CLS', 'key')}Snow reported by an airport</p>` : ''}`;
+  const cuts = view === -2 ? FALLS.map(c => units === 'us' ? (c / 2.54).toFixed(1) : c) : view < 0 || depthDay() ? DEEP.map(c => units === 'us' ? Math.max(1, Math.round(c / 2.54)) : c) : CHANCE;
+  if ((view === -1 || depthDay()) && units === 'us') cuts[0] = '½';
+  const kinds = view < 0 ? '' : `<div class="kind" role="group" aria-label="Colour the map by">${[['', 'Chance'], ['1', 'Depth']].map(([k, t]) => `<button type="button" data-k="${k}" aria-pressed="${!!k === byDepth}">${t}</button>`).join('')}</div>`;
+  $('legend').innerHTML = `${kinds}${depthDay() ? `Snow lying by ${dayName(view, 'long') === 'Today' ? 'tonight' : dayName(view, 'long') + ' night'}, ${units === 'us' ? 'inches' : 'cm'}` : view === -2 ? `Snowing now, ${units === 'us' ? 'inches' : 'cm'} in 3 hours` : view < 0 ? `Snow lying, ${units === 'us' ? 'inches' : 'cm'}, tops included` : `Chance of snow ${onDay(view)}, tops included`}<div>${[['0', palette().bare], ...cuts.map((c, k) => [c, palette().tones[k]])].map(([t, c]) => `<span><i style="background:rgb(${c})"></i>${t}${view < 0 || depthDay() ? '' : '%'}</span>`).join('')}</div>${view < 0 && reports.length ? `<p>${FLAKE.replace('CLS', 'key')}Snow reported by an airport</p>` : ''}`;
 
   const box = drawRoute(road || hit, road);
   if (refit) map.fitBounds(box, { paddingTopLeft: [56, 112], paddingBottomRight: [56, 104], maxZoom: 7, animate: fitted });
@@ -1417,6 +1431,11 @@ function mapView(v) {
   // on a phone the text above has changed length: keep the map still on the screen
   scrollBy({ top: $('mapwrap').getBoundingClientRect().top - was, behavior: 'instant' });
 }
+$('legend').onclick = async e => {
+  const b = e.target.closest('button'); if (!b || !!b.dataset.k === byDepth) return;
+  byDepth = !!b.dataset.k; tiles.redraw(); render(); drawTowns();
+  $('legend').querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+};
 $('mapdays').onclick = e => {
   const b = e.target.closest('button'); if (!b || +b.dataset.v === view) return;
   mapView(+b.dataset.v);
@@ -1519,7 +1538,7 @@ async function start() {
     $('what').textContent = location.protocol === 'file:' ? 'This page needs a web server. See the README.' : 'Check your connection and reload the page.';
     return;
   }
-  $('runs').textContent = meta.members;
+  $('runs').textContent = meta.members;  $('sharper').hidden = !meta.harmonie;
   $('tops').textContent = peaks.length.toLocaleString('en-GB');
   new ResizeObserver(fit).observe($('panel').offsetWidth ? $('panel') : $('answer'));
   document.fonts?.ready.then(fit);
