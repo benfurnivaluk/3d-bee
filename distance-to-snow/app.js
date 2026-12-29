@@ -997,7 +997,10 @@ function render(refit) {
   const fresh = Date.now() - Date.parse(meta.ground) < 36 * 36e5;
   const hereChance = d => own !== null ? topLayer(1, d, own) : home === null ? null : chance(d, home);
   const depthAt = h => h.top == null ? onlySeen[h.i] ? 'depth unknown' : `${roughly(depth(h.i))} deep` : topDepth(h.top) >= LYING ? `${roughly(topDepth(h.top))} deep` : 'depth unknown';
-  const chanceAt = h => { const p = h.top == null ? chance(view, h.i) : topLayer(1, view, h.top); return `${/^(8|11$|18$)/.test(p) ? 'an' : 'a'} ${pct(p)} chance${hoursSaid(view, h.top, h.i)}`; };
+  const chanceAt = h => { const p = h.top == null ? chance(view, h.i) : topLayer(1, view, h.top); return `${/^(8|11$|18$)/.test(p) ? 'an' : 'a'} ${pct(p)} chance`; };
+  // "Thursday before 6am"
+  const dayTime = h => cap(onDay(view).replace('on ', '')) + hoursSaid(view, h.top, h.i).replace(', mostly', '').replace(', on and off all day', ', on and off');
+  const cap = t => t && t[0].toUpperCase() + t.slice(1);
   const say = h => h.rep ? h.rep.what.toLowerCase() : view === -2 ? `about ${fallText(fallOf(h))}` : view < 0 ? depthAt(h) : chanceAt(h);
   const snowWord = view === -2 ? 'falling snow' : view < 0 ? 'lying snow' : 'likely snow ' + onDay(view);
   const put = (lead, big, unit, what) => { $('lead').textContent = lead; $('far').textContent = big; $('unit').textContent = unit; $('what').textContent = what.replace(/(\d) (m|ft|cm|in|km|miles)\b/g, '$1\u00a0$2'); };
@@ -1010,10 +1013,11 @@ function render(refit) {
   for (const b of $('mode').children) b.setAttribute('aria-pressed', (b.dataset.m === 'road') === byRoad);
 
   $('search').value = me.name;
+  $('search').classList.toggle('long', me.name.length > 15);
   drawViews();
   $('arrow').toggleAttribute('hidden', !hit || !hit.km);
   if (!hit) put(view < 0 ? 'has snow' : 'can expect snow', 'Nowhere', '', view < 0 ? 'near it on the map.' : `near it ${onDay(view)}.`);
-  else if (!hit.km) put(view === -2 ? 'is getting' : view < 0 ? 'has' : 'will probably get', 'Snow', '', view === -2 ? `right now, ${hit.rep ? `${hit.rep.what.toLowerCase()} at ${airportName(hit.rep)}` : say(hit)}.` : view < 0 ? `on the ground, ${depthAt(hit)}.` : `${onDay(view)}, with ${chanceAt(hit)}.`);
+  else if (!hit.km) put('', 'Snow', '', view === -2 ? hit.rep ? cap(`at ${airportName(hit.rep)} now`) : 'Falling here now' : view < 0 ? 'On the ground here' : dayTime(hit));
   else if (road) {
     const f = split(road.km);
     $('arrow').style.transform = `rotate(${bearing(me.lat, me.lon, road.lat, road.lon)}deg)`;
@@ -1021,11 +1025,12 @@ function render(refit) {
   } else {
     const f = split(hit.km), b = bearing(me.lat, me.lon, hit.lat, hit.lon);
     $('arrow').style.transform = `rotate(${b}deg)`;
-    put(`${view < 0 ? 'is' : 'will be'} ${f.under ? 'under' : 'about'}`, f.text, f.unit, `from ${snowWord}, ${compass(b)}, ${site(hit)}, ${say(hit)}.`);
+    put('', (f.under ? '<' : '') + f.text, f.unit + ' away', cap(site(hit)) + (view < 0 ? '' : `\n${dayTime(hit)}`));
+    $('arrow').setAttribute('aria-label', `To the ${compass(b)}`);
   }
   // the other kind of ground, and how sure we are
   const notes = [], shown = road || hit;
-  if (hit?.km && !picked && homeCountry() && landOf(hit)) notes.push(`The data shows no ${snowWord} in ${theLand(homeCountry())}, so this is the nearest abroad.`);
+  if (hit?.km && !picked && homeCountry() && landOf(hit)) notes.push(`No ${snowWord} in ${theLand(homeCountry())}.`);
   if (roadFailed) notes.push('The road service can’t be reached from here, so this is the straight line.');
   if (byRoad && canDrive && !road) notes.push(roadState === undefined ? 'Working out the roads… Straight line for now.' : 'No road route to snow found, so this is the straight line.');
   if (road) {
@@ -1033,21 +1038,22 @@ function render(refit) {
     if (road.top != null || road.walk > 10) notes.push(road.walk < 1 ? 'The road runs close to the top.' : `The road ends ${walked(road.walk)} short of the ${road.top != null ? 'top' : 'snow'}.`);
   }
   // far from the visitor's own time zone, say whose time it is
-  if (view >= 0 && hours && Math.abs(me.lon / 15 + new Date().getTimezoneOffset() / 60) > 2.6) notes.push('Times are in your own time zone.');
+  if (view >= 0 && hours && Math.abs(me.lon / 15 + new Date().getTimezoneOffset() / 60) > 2.6) notes.push('In your local time.');
   if (view === -1 && !fresh) notes.push(`Snow depths are from ${dateOf(meta.ground)}.`);
-  if (shown?.rep) notes.push(`Reported by the airport at ${clock(shown.rep.time)}.`);
-  else if (view === -2) notes.push(`Snowing now by the forecast for ${clock(fall3.from)} to ${clock(fall3.to)}.`);
-  if (shown && view === -1 && shown.top != null && peaks[shown.top].sat === false) notes.push(`Estimated from this season’s weather: the satellite hadn’t picked it up on ${dateOf(meta.satellite)}.`);
+  if (shown?.rep) notes.push(`Airport report, ${clock(shown.rep.time)}.`);
+  else if (view === -2) notes.push(`By the forecast, ${clock(fall3.from)} to ${clock(fall3.to)}.`);
+  if (shown && view === -1 && shown.top != null && peaks[shown.top].sat === false) notes.push('An estimate: not seen by satellite.');
   // how warm it is here, and where the snow is
   const homeAir = airText(airAt(me.lat, me.lon, own !== null ? peaks[own].high : groundHeight(null, me.lat, me.lon) ?? (home === null ? 0 : height(home) * 25), view));
   const snowAir = shown?.km ? airText(airAt(shown.lat, shown.lon, shown.rep ? groundHeight(null, shown.lat, shown.lon) ?? 0 : shown.top != null ? peaks[shown.top].high : height(shown.i) * 25, view)) : '';
-  $('air').textContent = homeAir && `${homeAir} ${own !== null ? 'on' : 'in'} ${me.name} ${view < 0 ? 'now' : onDay(view)}${snowAir ? `, ${snowAir} at the snow` : ''}.`;
-  $('air').hidden = !homeAir;
+  const facts = !shown ? '' : [shown.rep ? shown.rep.what : view === -2 ? fallText(fallOf(shown)) : view < 0 ? depthAt(shown).replace('about ', '') : chanceAt(shown).replace(/^an? /, ''), shown.km ? snowAir : homeAir].filter(Boolean).join(', ');
+  $('air').textContent = facts && cap(facts);
+  $('air').hidden = !facts;
   $('other').textContent = notes.join(' ');
   $('roadnote').hidden = !byRoad || !canDrive;
   $('drive').hidden = !canDrive || (!!ROUTER && !road && !roadFailed);
-  $('straight').textContent = ROUTER ? '' : 'Straight-line distance.';
-  $('drivelink').textContent = ROUTER ? 'See the route in Google Maps' : 'See it by road in Google Maps';
+  $('straight').textContent = ROUTER ? '' : 'Straight line.';
+  $('drivelink').textContent = ROUTER ? 'See the route in Google Maps' : 'Distance by road';
   if (!$('drive').hidden) {
     const to = road ? [road.end[1], road.end[0]] : [hit.lat, hit.lon];
     $('drivelink').href = `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${me.lat.toFixed(2)},${me.lon.toFixed(2)}&destination=${to.map(v => v.toFixed(4)).join(',')}`;
@@ -1128,7 +1134,7 @@ function render(refit) {
   $('abroadhead').textContent = `Outside ${homeland ? theLand(homeland) : 'your country'}`;
   $('abroadnote').textContent = !foreign.length ? '' : `The nearest ${view === -2 ? 'falling snow by the forecast' : view < 0 ? 'lying snow' : 'likely snow ' + onDay(view)} in other countries${road ? ', by road' : ''}`;
 
-  $('dayhead').textContent = view < 0 ? '' : `New snow ${own !== null ? 'on' : 'in'} ${me.name}: chance, depth${hours ? ' and time' : ''}`;
+  $('dayhead').textContent = view < 0 ? '' : `New snow ${own !== null ? 'on' : 'in'} ${me.name}`;
   // surer days are set heavier
   const deep = d => deepOn(d, own, home).replace('<', '&lt;');
   const tab = (v, name, value, p) => `<button type="button" data-v="${v}" aria-pressed="${v === view}">${name}<b style="font-weight:${250 + Math.round(p * 6.5)}; font-stretch:78%">${value}</b><small>${deep(v)}</small>${hours ? `<small class="when">${hoursShort(v, own, home)}</small>` : ''}</button>`;
