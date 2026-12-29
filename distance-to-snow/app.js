@@ -7,11 +7,13 @@ const UNSEEN = 20;                       // cm a top needs when the satellite se
 const SOUTH = 5;                         // cm a top needs where there is no satellite map
 /* Map colours, the same rock, ice and ink as the panel: bare ground, then five steps of snow */
 const PALETTES = {
-  light: { bare: [101, 146, 172], tones: [[160, 194, 211], [188, 212, 225], [214, 229, 237], [236, 244, 249], [255, 255, 255]], shade: [12, 42, 59], coast: '#0c2a3b', border: 'rgba(12,42,59,.5)', river: 'rgba(28,88,122,.6)' },
-  dark: { bare: [43, 79, 99], tones: [[98, 138, 160], [132, 167, 186], [168, 196, 210], [212, 228, 237], [255, 255, 255]], shade: [4, 18, 28], coast: '#04121c', border: 'rgba(4,18,28,.6)', river: 'rgba(11,40,58,.7)' }
+  light: { bare: [101, 146, 172], tones: [[200, 221, 232], [221, 234, 241], [236, 244, 248], [247, 251, 253], [255, 255, 255]], odds: [[122, 163, 186], [152, 186, 204], [222, 235, 242], [240, 247, 250], [255, 255, 255]], shade: [12, 42, 59], drift: [96, 150, 182], coast: '#0c2a3b', border: 'rgba(12,42,59,.5)', river: 'rgba(28,88,122,.6)' },
+  dark: { bare: [43, 79, 99], tones: [[150, 183, 201], [186, 209, 221], [214, 229, 237], [237, 244, 248], [255, 255, 255]], odds: [[62, 100, 121], [88, 126, 147], [190, 212, 223], [225, 237, 243], [255, 255, 255]], shade: [4, 18, 28], drift: [70, 120, 150], coast: '#04121c', border: 'rgba(4,18,28,.6)', river: 'rgba(11,40,58,.7)' }
 };
 const isDark = matchMedia('(prefers-color-scheme: dark)');
-const palette = () => PALETTES[document.documentElement.dataset.theme || (isDark.matches ? 'dark' : 'light')] || PALETTES.light;
+/* For the forecast, only likely snow (50% or more) is near white */
+const palette = () => { const p = themed(); return view >= 0 ? { ...p, tones: p.odds } : p; };
+const themed = () => PALETTES[document.documentElement.dataset.theme || (isDark.matches ? 'dark' : 'light')] || PALETTES.light;
 const FALLS = [.2, .5, 1, 2, 4];         // cm in three hours; the first counts as snowing
 const CHANCE = [10, 30, 50, 70, 90], DEEP = [1, 5, 15, 40, 100];
 
@@ -646,7 +648,7 @@ function paint(canvas, z, tx, ty, px, near) {
       }
       let k = 4; while (k >= 0 && val < cuts[k]) k--;
       const col = unknown ? pal.tones[4] : k < 0 ? pal.bare : pal.tones[k], o = (y * side + x) * 4, l = lit && !unknown ? (near ? soft() : mix(light)) : 0;
-      const to = l < 0 ? pal.shade : pal.tones[4], by = l < 0 ? -l * .62 : l * (k < 0 ? .2 : .5);
+      const to = l > 0 ? pal.tones[4] : k < 0 ? pal.shade : pal.drift, by = l > 0 ? l * (k < 0 ? .2 : .8) : -l * (k < 0 ? .62 : .5);   // shadows on snow are blue, not grey
       for (let j = 0; j < 3; j++) img.data[o + j] = col[j] + (to[j] - col[j]) * by;
       img.data[o + 3] = 255;
     }
