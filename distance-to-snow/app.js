@@ -964,7 +964,7 @@ function fit() {
   const spare = ($('unit').textContent ? $('unit').offsetWidth + 12 : 0) + ($('arrow').hasAttribute('hidden') ? 0 : parseFloat(getComputedStyle($('arrow')).width) * 1.3 + 18);   // room to turn
   el.style.fontStretch = chars <= 2 ? '125%' : chars === 3 ? '112%' : chars === 4 ? '100%' : '72%';
   el.style.fontSize = '100px';
-  const px = Math.min(100 * (row.clientWidth - spare - 4) / el.offsetWidth, innerWidth > 820 ? Math.min(230, innerHeight * .27) : 170);
+  const px = Math.min(100 * (row.clientWidth - spare - 4) / el.offsetWidth, innerWidth > 820 ? Math.min(170, Math.max(84, innerHeight * .19)) : 140);
   el.style.fontSize = Math.floor(px) + 'px';
   drawDrift();
   if (snow) snowfall();
