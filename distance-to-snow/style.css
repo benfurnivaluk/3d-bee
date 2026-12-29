@@ -321,4 +321,7 @@ td b{font-weight:800}
 @media(max-width:360px){#views button{font-size:15px;font-stretch:74%}h1{white-space:nowrap}#mapdays button{font-size:13px;font-stretch:66%}}
 
 /* Holds the room the answer will need, so the map and the text below don't jump when it arrives */
-#views[hidden]~#answer{min-height:19rem}
+#views[hidden]{display:grid!important;visibility:hidden}
+#views[hidden]~#answer{min-height:14.75rem}
+#under:has(#note:empty){padding-bottom:1.75rem}
+#sky:has(#views[hidden])+#near{min-height:70vh}
