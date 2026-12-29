@@ -79,12 +79,14 @@ function countryAt(lat, lon) {
   const n = lat > -60 ? lands[Math.min(1499, Math.floor((90 - lat) * 10 + 1e-6)) * 3600 + (Math.floor((lon + 180) * 10 + 1e-6) + 3600) % 3600] : 0;
   return n ? codes[n - 1] : nearTown(lat, lon)?.town.cc;
 }
+/* A town picked by name brings its own country, which settles places right on a border */
+const homeCountry = () => me.cc || countryAt(me.lat, me.lon);
 const THE = new Set(['GB', 'US', 'NL', 'AE', 'PH', 'DO', 'CF', 'BS', 'GM', 'MV', 'IM', 'FO', 'KY', 'FK', 'CD', 'CG']);
 const theLand = cc => (THE.has(cc) ? 'the ' : '') + country(cc);
 /* ", Norway" if a place is in another country, otherwise nothing */
 function landOf(c) {
   const cc = countryAt(c.lat, c.lon);
-  return cc && cc !== countryAt(me.lat, me.lon) ? ', ' + country(cc) : '';
+  return cc && cc !== homeCountry() ? ', ' + country(cc) : '';
 }
 
 /* Snow falling in the current three hours, in cm: fall3 = { ground, tops, from, to } */
@@ -304,6 +306,8 @@ function candidates() {
     if (out.every(o => dist(o.lat, o.lon, c.lat, c.lon) >= gap)) out.push(c);
   }
   for (const c of outside(snowy())) if (!out.includes(c)) out.push(c);
+  const near = homeCountry() && atHome(snowy())[0];
+  if (near && !out.includes(near)) out.push(near);
   const real = view === -2 && nearestFalling();
   if (real?.rep) out.push(real);
   return out;
@@ -327,7 +331,7 @@ function shortList(all) {
 
 /* The nearest snow in each of the five closest other countries */
 function outside(all) {
-  const home = countryAt(me.lat, me.lon), out = [], had = new Set([home]);
+  const home = homeCountry(), out = [], had = new Set([home]);
   if (home) for (const c of all) {
     const cc = countryAt(c.lat, c.lon);
     if (!cc || had.has(cc)) continue;
@@ -335,6 +339,29 @@ function outside(all) {
     if (out.length === 5) break;
   }
   return out;
+}
+
+/* The same places, only those in the visitor's own country */
+let mineKey = null, mine = [];
+function atHome(all) {
+  if (mineKey === all) return mine;
+  const home = homeCountry(), n = codes.indexOf(home) + 1;
+  const grid = c => c.lat > -60 ? lands[Math.min(1499, Math.floor((90 - c.lat) * 10 + 1e-6)) * 3600 + (Math.floor((c.lon + 180) * 10 + 1e-6) + 3600) % 3600] : 0;
+  mineKey = all;
+  // looking up the nearest town is slow, so only for places close by that the grid has no country for
+  return mine = all.filter(c => { const g = grid(c); return g ? g === n : c.km < 300 && countryAt(c.lat, c.lon) === home; });
+}
+
+/* The answer: the nearest snow in the visitor's own country. Snow abroad only when there is none at home */
+let answers = new Map, answersFor = null;
+function homeFirst(best) {
+  if (!best?.km || !homeCountry() || !landOf(best)) return best;
+  if (answersFor !== me || answers.reports !== reports) { answers = new Map; answersFor = me; answers.reports = reports; }
+  if (!answers.has(view)) {
+    const told = view === -2 ? nearReports().find(r => !landOf(r)) : null, c = atHome(snowy())[0];
+    answers.set(view, told && (!c || told.km < c.km) ? { rep: told, i: -1, lat: told.lat, lon: told.lon, km: told.km } : c || null);
+  }
+  return answers.get(view) || best;
 }
 
 /* The best rated snow within 250 miles (or half as far again as the nearest), closest first among equals */
@@ -719,7 +746,7 @@ function drawViews() {
     const v = b.dataset.v, off = v === 'falling' ? !fall3 : v === 'ahead' ? !days.length : false;
     b.disabled = off;
     b.setAttribute('aria-pressed', v === (view === -2 ? 'falling' : view < 0 ? 'ground' : 'ahead'));
-    const hit = off ? null : inView(at[v], () => best[v]().best), f = hit?.km ? split(hit.km) : null;
+    const hit = off ? null : inView(at[v], () => homeFirst(best[v]().best)), f = hit?.km ? split(hit.km) : null;
     // straight-line distances, so left out while measuring by road
     b.lastElementChild.textContent = off ? (v === 'falling' && !fallTried ? '…' : 'No data') : byRoad ? '' : (!hit ? 'None' : !f ? 'Here' : `${f.under ? '<' : ''}${f.text} ${f.unit === 'miles' ? 'mi' : 'km'}`) + (v === 'ahead' ? `, ${dayName(day, 'short')}` : '');
   }
@@ -728,7 +755,7 @@ function drawViews() {
 
 function render(refit) {
   if (!me || !snow) return;
-  const best = view === -2 ? nearestFalling() : hits(view < 0 ? LYING : LIKELY).best, hit = picked || best;
+  const best = homeFirst(view === -2 ? nearestFalling() : hits(view < 0 ? LYING : LIKELY).best), hit = picked || best;
   const home = cellAt(me.lat, me.lon), own = me.top ?? null, peak = localTop(me);
   const fresh = Date.now() - Date.parse(meta.ground) < 36 * 36e5;
   const hereChance = d => own !== null ? topLayer(1, d, own) : home === null ? null : chance(d, home);
@@ -739,7 +766,7 @@ function render(refit) {
   const put = (lead, big, unit, what) => { $('lead').textContent = lead; $('far').textContent = big; $('unit').textContent = unit; $('what').textContent = what.replace(/(\d) (m|ft|cm|in|km|miles)\b/g, '$1\u00a0$2'); };
 
   const canDrive = !!hit?.km, roadState = byRoad && canDrive ? trip() : null;
-  const road = roadState ? (picked?.end ? picked : roadState[0]) : null;
+  const road = roadState ? (picked?.end ? picked : homeCountry() && atHome(roadState)[0] || roadState[0]) : null;
   if (road) fetchLine(road);
   if (!byRoad || !canDrive) stopAsking();
   $('mode').hidden = !canDrive || !ROUTER;
@@ -761,6 +788,7 @@ function render(refit) {
   }
   // the other kind of ground, and how sure we are
   const notes = [], shown = road || hit;
+  if (hit?.km && !picked && homeCountry() && landOf(hit)) notes.push(`The data shows no ${snowWord} in ${theLand(homeCountry())}, so this is the nearest abroad.`);
   if (roadFailed) notes.push('The road service can’t be reached from here, so this is the straight line.');
   if (byRoad && canDrive && !road) notes.push(roadState === undefined ? 'Working out the roads… Straight line for now.' : 'No road route to snow found, so this is the straight line.');
   if (road) {
@@ -787,7 +815,8 @@ function render(refit) {
   if (rated) $('rate').innerHTML = `${flakesOf(rated.score)}<span>${rated.kind}</span>`;
   drawHeights(shown);
   // the rest of the picture: ordinary ground beside mountains, and other countries
-  const homeland = countryAt(me.lat, me.lon), pool = (roadState || snowy()).filter(c => !c.rep), foreign = outside(pool);
+  const homeland = homeCountry(), everywhere = roadState?.some(c => c.rep) ? roadState.filter(c => !c.rep) : roadState || snowy(), foreign = outside(everywhere), pool = homeland ? atHome(everywhere) : everywhere;
+  const inLand = homeland ? ` in ${theLand(homeland)}` : '', afar = !!shown?.km && !!homeland && landOf(shown) !== '';
   const el = (tag, text) => { const e = document.createElement(tag); e.textContent = text; return e; };
   const row = (title, c, detail, go, name) => {
     const b = el('button', ''), low = c.top == null, f = split(c.km);
@@ -802,41 +831,40 @@ function render(refit) {
     return b;
   };
   const rows = [];
-  const wantLow = shown?.top != null, twin = !shown ? null : pool.find(c => (shown.rep || (c.top == null) === wantLow) && c.km > 1);
-  if (twin) rows.push(row(`${view === -2 ? 'Falling' : view < 0 ? 'Lying' : 'Likely'}${shown.rep ? ', by the forecast' : wantLow ? ' on lower ground' : ' on a mountain'}${road ? ', by road' : ''}`, twin, say(twin), () => { picked = twin; render(true); }));
-  // the nearest snow in another country, unless one is already named above
-  if (foreign.length && ![shown, twin].some(c => c?.km && countryAt(c.lat, c.lon) !== homeland)) rows.push(row(`${view === -2 ? 'Falling' : view < 0 ? 'Lying' : 'Likely'} outside ${theLand(homeland)}${road ? ', by road' : ''}`, foreign[0], say(foreign[0]), () => { picked = foreign[0]; render(true); }));
-  const seenFalling = view === -2 ? nearReports() : [];
+  const wantLow = shown?.top != null, twin = !shown ? null : pool.find(c => (shown.rep || afar || (c.top == null) === wantLow) && c.km > 1);
+  if (twin) rows.push(row(`${view === -2 ? 'Falling' : view < 0 ? 'Lying' : 'Likely'}${afar ? inLand : shown.rep ? ', by the forecast' : wantLow ? ' on lower ground' : ' on a mountain'}${road ? ', by road' : ''}`, twin, say(twin), () => { picked = twin; render(true); }));
+  const allFalling = view === -2 ? nearReports() : [], seenFalling = allFalling.filter(r => !homeland || !landOf(r));
   const go = r => () => { const box = L.latLngBounds([[me.lat, me.lon], [r.lat, r.lon]]); map.fitBounds(box, { padding: [70, 90], maxZoom: 8, animate: false }); showReport(r); $('mapwrap').scrollIntoView({ block: 'nearest' }); };
   if (seenFalling.length && !shown?.rep) rows.unshift(row(`Reported by an airport${byRoad ? ', in a straight line' : ''}`, seenFalling[0], reportText(seenFalling[0]), go(seenFalling[0]), airportName(seenFalling[0])));
   $('also').replaceChildren(...rows);
-  $('reporthead').hidden = !seenFalling.length;
-  $('reports').replaceChildren(...seenFalling.slice(0, 5).map(r => {
-    const li = el('li', ''), b = el('button', ''), f = split(r.km), n = el('b', (f.under ? '<' : '') + f.text), t = el('span', airportName(r) + landOf(r));
-    n.append(el('i', f.unit === 'miles' ? 'mi' : 'km')); t.append(el('small', reportText(r)));
+  const reportItem = foreign => r => {
+    const li = el('li', ''), b = el('button', ''), f = split(r.km), n = el('b', (f.under ? '<' : '') + f.text), t = el('span', foreign ? country(countryAt(r.lat, r.lon)) : airportName(r));
+    n.append(el('i', f.unit === 'miles' ? 'mi' : 'km')); t.append(el('small', foreign ? `${airportName(r)}: ${reportText(r)}` : reportText(r)));
     b.type = 'button'; b.append(n, t); b.onclick = go(r); li.append(b);
     return li;
-  }));
+  };
+  $('reporthead').hidden = !seenFalling.length;
+  $('reports').replaceChildren(...seenFalling.slice(0, 5).map(reportItem(false)));
+  $('noreport').hidden = !allFalling.length || !!seenFalling.length;
+  $('noreport').textContent = `No airport${inLand} is reporting snow right now.`;
   drawReports();
-  $('sort').hidden = !ratings || view === -2;
+  $('sort').hidden = !ratings || view === -2 || !pool.length;
   for (const b of $('sort').children) b.setAttribute('aria-pressed', (b.dataset.s === 'best') === sortBest);
   const same = (a, b) => !!a && !!b && a.top === b.top && a.i === b.i;
   const byBest = sortBest && ratings && view !== -2, list = byBest ? bestList(pool) : shortList(pool);
-  // far-off places that the list of other countries shows anyway
-  while (!byBest && list.length > 3 && foreign.some(c => same(c, list.at(-1)))) list.pop();
-  if (shown?.km && !shown.rep && (!byBest || picked) && ![...list, ...foreign].some(c => same(c, shown))) list.push(road || snowy().find(c => same(c, shown)) || shown);
+  if (shown?.km && !shown.rep && !afar && (!byBest || picked) && ![...list, ...foreign].some(c => same(c, shown))) list.push(road || snowy().find(c => same(c, shown)) || shown);
   if (!byBest) list.sort((a, b) => a.km - b.km);
-  $('nexthead').textContent = `${byBest ? 'Top rated snow' : view === -2 ? 'Nearest by the forecast' : best && !best.km ? 'More snow nearby' : view < 0 ? 'Nearest lying snow' : 'Nearest snow'}${view < 0 ? '' : ' ' + onDay(view)}${road ? ', by road' : ''}`;
-  $('nexthead').hidden = !list.length;
-  const item = c => {
+  $('nexthead').textContent = !list.length ? `${view === -2 ? 'No falling snow forecast right now' : view < 0 ? 'No lying snow found' : 'No snow likely'}${inLand}${view < 0 ? '' : ' ' + onDay(view)}` : `${byBest ? 'Top rated snow' : view === -2 ? 'Nearest falling snow' : best && !best.km ? 'More snow nearby' : view < 0 ? 'Nearest lying snow' : 'Nearest snow'}${inLand}${view < 0 ? '' : ' ' + onDay(view)}${road ? ', by road' : ''}`;
+  $('nexthead').hidden = false;
+  const item = abroad => c => {
     const li = document.createElement('li'), b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'), d = document.createElement('small');
     const q = c.top != null ? peaks[c.top] : null, near = nearTown(c.lat, c.lon), f = split(c.km), seen = view === -1 ? confirmed(c) : null;
     b.type = 'button'; b.setAttribute('aria-pressed', same(c, shown));
     n.textContent = (f.under ? '<' : '') + f.text;
     const unit = document.createElement('i'); unit.textContent = f.unit === 'miles' ? 'mi' : 'km'; n.append(unit);
     const name = q?.name || (near ? (near.km < 20 ? 'Near ' : 'Towards ') + near.town.name : 'Remote ground');
-    t.textContent = name + landOf(c);
-    d.textContent = [q ? `${tall(q.high)} top` : 'On the ground',
+    t.textContent = abroad ? country(countryAt(c.lat, c.lon)) : name;
+    d.textContent = (abroad ? name + ': ' : '') + [q ? `${tall(q.high)} top` : abroad ? 'on the ground' : 'On the ground',
       view === -2 ? fallText(fallOf(c)) : view < 0 ? (q ? lyingText(c.top) : onlySeen[c.i] ? 'snow seen by satellite' : roughly(depth(c.i))) : `${pct(q ? topLayer(1, view, c.top) : chance(view, c.i))} chance`,
       seen === true ? 'seen by satellite' : view === -1 && q ? 'estimated' : ''].filter((x, k, a) => x && !(k === 2 && /satellite/.test(a[1]))).join(', ');
     const mark = scoreOf(c);
@@ -846,10 +874,15 @@ function render(refit) {
       $('answer').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
     return li;
   };
-  $('next').replaceChildren(...list.map(item));
-  $('abroad').replaceChildren(...foreign.map(item));
-  $('abroadhead').hidden = !foreign.length;
-  $('abroadhead').textContent = `${view === -2 ? 'Falling' : view < 0 ? 'Lying' : 'Likely'} outside ${homeland ? theLand(homeland) : 'your country'}${view < 0 ? '' : ' ' + onDay(view)}${road ? ', by road' : ''}`;
+  $('next').replaceChildren(...list.map(item(false)));
+  $('abroad').replaceChildren(...foreign.map(item(true)));
+  // one airport for each other country
+  const had = new Set(), farReports = allFalling.filter(r => { const cc = countryAt(r.lat, r.lon); return cc && cc !== homeland && !had.has(cc) && had.add(cc); }).slice(0, 5);
+  $('abroadreporthead').hidden = !homeland || !farReports.length;
+  $('abroadreports').replaceChildren(...(homeland ? farReports : []).map(reportItem(true)));
+  $('outside').hidden = !homeland || (!foreign.length && !farReports.length);
+  $('abroadhead').textContent = `Outside ${homeland ? theLand(homeland) : 'your country'}`;
+  $('abroadnote').textContent = !foreign.length ? '' : `The nearest ${view === -2 ? 'falling snow by the forecast' : view < 0 ? 'lying snow' : 'likely snow ' + onDay(view)} in other countries${road ? ', by road' : ''}`;
 
   $('dayhead').textContent = view < 0 ? '' : `The chance of new snow ${own !== null ? 'on' : 'in'} ${me.name}`;
   // surer days are set heavier
@@ -887,7 +920,7 @@ function render(refit) {
   $('legend').innerHTML = `${view === -2 ? `Snowing now, ${units === 'us' ? 'inches' : 'cm'} in 3 hours` : view < 0 ? `Snow lying, ${units === 'us' ? 'inches' : 'cm'}, tops included` : `Chance of snow ${onDay(view)}, tops included`}<div>${[['0', BARE], ...cuts.map((c, k) => [c, TONES[k]])].map(([t, c]) => `<span><i style="background:rgb(${c})"></i>${t}${view < 0 ? '' : '%'}</span>`).join('')}</div>${view === -1 && fall3 ? '<p><i></i>Snowing now, by the forecast</p>' : ''}${view < 0 && reports.length ? `<p>${FLAKE.replace('CLS', 'key')}Snow reported by an airport</p>` : ''}`;
 
   const box = drawRoute(road || hit, road);
-  for (const c of [...list, ...foreign]) if (!same(c, shown)) L.circleMarker([c.lat, c.lon], { radius: 5, color: '#0c2a3b', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(route);
+  for (const c of list) if (!same(c, shown)) L.circleMarker([c.lat, c.lon], { radius: 5, color: '#0c2a3b', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(route);
   if (refit) map.fitBounds(box, { paddingTopLeft: [56, 72], paddingBottomRight: [56, 104], maxZoom: 7, animate: fitted });
   fitted = true;
   drawTowns();
@@ -936,7 +969,7 @@ function mark() {
   [...$('matches').children].forEach((li, k) => li.setAttribute('aria-selected', k === pick));
   if (pick >= 0) $('search').setAttribute('aria-activedescendant', 'm' + pick); else $('search').removeAttribute('aria-activedescendant');
 }
-function choose(p) { closeList(); $('search').blur(); setPlace({ lat: p.lat, lon: p.lon, name: p.name, ...(p.high && { top: p.id }) }); }
+function choose(p) { closeList(); $('search').blur(); setPlace({ lat: p.lat, lon: p.lon, name: p.name, ...(p.cc && { cc: p.cc }), ...(p.high && { top: p.id }) }); }
 
 $('search').onfocus = e => e.target.select();
 $('search').oninput = showList;
@@ -1012,7 +1045,7 @@ function firstPlace() {
   if (saved && Number.isFinite(saved.lat) && Number.isFinite(saved.lon) && saved.name) return setPlace(saved);
   const city = fold((Intl.DateTimeFormat().resolvedOptions().timeZone || '').split('/').pop().replace(/_/g, ' '));
   const p = places.find(p => fold(p.name) === city);
-  if (p) setPlace({ lat: p.lat, lon: p.lon, name: p.name }, `Showing ${p.name}, guessed from your time zone.`);
+  if (p) setPlace({ lat: p.lat, lon: p.lon, name: p.name, ...(p.cc && { cc: p.cc }) }, `Showing ${p.name}, guessed from your time zone.`);
   else setPlace({ lat: 51.51, lon: -0.13, name: 'London' }, 'Showing London. Search for your own town.');
   try { localStorage.removeItem('snow-place'); } catch { /* a guess is not a choice */ }
 }

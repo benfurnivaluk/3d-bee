@@ -75,6 +75,14 @@ def countries():
             pts.append((x * sx + ox, y * sy + oy))
         arcs.append(pts)
     ring = lambda ids: [p for k, i in enumerate(ids) for p in (arcs[i] if i >= 0 else arcs[~i][::-1])[1 if k else 0:]]
+
+    def unwrap(points):
+        """Follow a shape over the date line instead of jumping back round the world (Fiji, Russia)."""
+        out, turn = [points[0]], 0
+        for (x0, _), (x, y) in zip(points, points[1:]):
+            turn += 360 if x - x0 < -180 else -360 if x - x0 > 180 else 0
+            out.append((x + turn, y))
+        return out
     codes, shapes = [], []
     for g in t["objects"]["countries"]["geometries"]:
         cc = iso.get(str(g.get("id", "")).zfill(3)) or named.get(g["properties"]["name"])
@@ -84,7 +92,10 @@ def countries():
         if cc not in codes:
             codes.append(cc)
         polys = g["arcs"] if g["type"] == "MultiPolygon" else [g["arcs"]]
-        shapes.append(({"type": "MultiPolygon", "coordinates": [[ring(r) for r in p] for p in polys]}, codes.index(cc) + 1))
+        for poly in polys:
+            rings = [unwrap(ring(r)) for r in poly]
+            for turn in (-360, 0, 360) if max(x for x, _ in rings[0]) > 180 or min(x for x, _ in rings[0]) < -180 else (0,):
+                shapes.append(({"type": "Polygon", "coordinates": [[(x + turn, y) for x, y in r] for r in rings]}, codes.index(cc) + 1))
     draw = lambda touched: rasterize(shapes, (1500, 3600), transform=from_origin(-180, 90, .1, .1), all_touched=touched, dtype="uint8")
     exact, coast = draw(False), draw(True)       # coasts are widened a little, borders are not
     grid = (exact + coast * (exact == 0)).astype("uint8")

@@ -80,7 +80,7 @@ These are for 27 December 2026. A day later the Western US was lower (75% for th
 
 ## Snow in other countries
 
-The list under the nearest snow gives the closest place in each of the five nearest other countries. Borders are Natural Earth's, to about 10 km.
+The answer, the three sections and the main lists are about the visitor's own country. Snow abroad is kept in its own block, "Outside the United Kingdom", with the closest place in each of the five nearest other countries. If there is no snow at home, the answer is the nearest abroad and says so. Borders are Natural Earth's, to about 10 km; a town picked by name brings its own country.
 
 ## Safety advice
 

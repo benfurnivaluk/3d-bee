@@ -92,7 +92,8 @@ option{background:var(--bg);color:var(--ink)}
 
 #nextbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;column-gap:16px;margin:26px 0 6px}
 #nexthead{margin:0}
-#abroadhead,#reporthead{margin:28px 0 8px}
+#reporthead{margin:28px 0 8px}
+#noreport{font-size:16px;color:var(--soft);margin:18px 0 0}
 .spots:empty{display:none}
 .flakes{display:inline-flex;gap:2px;vertical-align:-3px;white-space:nowrap}
 .flakes svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
@@ -199,3 +200,11 @@ td b{font-weight:800}
 .report{display:grid;place-items:center;border-radius:50%;background:#fff;border:2px solid #0a5ea8;color:#0a5ea8;cursor:pointer}
 .report svg,#legend svg.key{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;flex:none}
 #legend svg.key{box-sizing:content-box;width:13px;height:13px;padding:3px;margin:0 5px;border-radius:50%;background:#fff;border:2px solid #0a5ea8;color:#0a5ea8}
+
+/* ---------- other countries, kept apart ---------- */
+#outside{margin:34px calc(var(--gut)*-1) 0;padding:22px var(--gut) 14px;background:var(--field)}
+#outside[hidden]{display:none}
+#outside h2{margin:0}
+#outside h3{font-size:19px;font-weight:750;margin:22px 0 8px}
+#abroadnote{font-size:16px;color:var(--soft);margin:4px 0 12px}
+#outside li:last-child{border-bottom:0}
