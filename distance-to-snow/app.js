@@ -1270,7 +1270,7 @@ $('units').onchange = e => { units = e.target.value; store.set('units', units); 
 
 /* ---------- start ---------- */
 async function load(name) {
-  const r = await fetch('data/' + name);
+  const r = await fetch('data/' + name, { cache: 'no-cache' });
   if (!r.ok) throw new Error(`${name}: ${r.status}`);
   const b = new Uint8Array(await r.arrayBuffer());
   return unzip(b);

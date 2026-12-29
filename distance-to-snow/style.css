@@ -236,3 +236,19 @@ td b{font-weight:800}
 .spot .small{font-size:max(12.5px,0.8125rem);color:var(--soft);margin-bottom:0}
 .spot button{padding:0.5rem 0;font-size:max(13.5px,1rem)}
 @media (max-width:820px){.open #legend{visibility:hidden}}
+
+/* ---------- privacy and the cookie choice ---------- */
+#privacy{margin:30px var(--gut) 8px;padding-top:18px;border-top:1px solid var(--line);outline:0}
+#privacy h2{margin:0 0 6px;font-size:19px}
+#privacy p{font-size:15px;line-height:1.45;color:var(--soft);margin:0 0 8px}
+#privacy button{font-weight:650;text-decoration:underline;text-underline-offset:4px}
+#cookies{position:fixed;z-index:2000;left:0;bottom:0;width:44%;min-width:360px;padding:16px clamp(20px,3vw,44px) 18px;background:var(--bg);border-top:5px solid var(--accent)}
+#cookies[hidden]{display:none}
+#cookies p{margin:0 0 12px;font-size:15px;line-height:1.4}
+#cookies div{display:flex;gap:12px}
+#cookies button{flex:1;font-weight:700;border:2px solid var(--ink)}
+#cookies button:hover{background:var(--ink);color:var(--bg)}
+@media(max-width:820px){
+  #cookies{width:100%;min-width:0;padding-inline:18px}
+  #privacy{--gut:18px;order:2}
+}

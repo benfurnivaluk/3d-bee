@@ -8,7 +8,7 @@
 <meta name="description" content="How far is the nearest snow? Snow on the ground now and the chance of snow for the week ahead, in towns and on mountain tops worldwide.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2312343b'/%3E%3Cpath d='M16 5v22M6.5 10.5l19 11M25.5 10.5l-19 11' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <main>
@@ -104,6 +104,13 @@
       <p>In an emergency call 112 in Europe, 999 or 112 in the UK, or 911 in the US and Canada. Elsewhere, look up the local number.</p>
     </section>
 
+    <section id="privacy" tabindex="-1">
+      <h2>Privacy and cookies</h2>
+      <p>If you accept, Google Analytics counts visits and which parts of the page are used. It sets cookies that last up to two years, and Google can see your device type and rough region from your connection. The place you search for or share is never sent to it, and nothing is used for ads. If you decline, none of this is loaded.</p>
+      <p>Your place, units and cookie choice are remembered in this browser only. <a href="https://policies.google.com/technologies/partner-sites">How Google uses this data</a></p>
+      <button type="button" id="cookies-change" hidden>Change cookie choice</button>
+    </section>
+
     <details id="detail">
       <summary>The detail</summary>
       <h2 id="barhead"></h2>
@@ -140,7 +147,12 @@
     <div id="legend"></div>
   </section>
 </main>
+<section id="cookies" aria-label="Cookie choice" hidden>
+  <p>Can we use Google Analytics cookies to count visits and see which parts get used? Your place is never sent. <a href="#privacy">Privacy</a></p>
+  <div><button type="button" id="cookies-yes">Accept</button><button type="button" id="cookies-no">Decline</button></div>
+</section>
 <script src="vendor/leaflet.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
+<script src="analytics.js?v=2"></script>
 </body>
 </html>
