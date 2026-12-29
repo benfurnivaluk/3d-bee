@@ -62,6 +62,10 @@ Northern Hemisphere squares with a summit, 28 December 2026: does "snow lying" m
 
 These are for 27 December 2026. A day later the Western US was lower (75% for the average, 86% for the estimate at 1 cm+). Depths have not been checked against mountain stations, and tropical peaks and glaciers are the least reliable.
 
+## Safety advice
+
+The page warns people to be ready for snow beside every answer, with a checklist for driving and walking under the nearest list. It is general advice, written into `index.html`.
+
 ## Data files
 
 Gzipped bytes, one layer after another. Depths and amounts are stored as `20 × log2(1 + cm)`.

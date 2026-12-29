@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Distance to snow</title>
-<meta name="claude:search" content="A world snow map that says how far you are from the nearest snow, mountains included. Pick a town or a peak, or use your location, then see where snow is lying, where it is snowing now, on low ground and on mountains, rated out of five, or the chance of snow on each of the next days. A winter sky with falling flakes, very large snow-capped type and a snowdrift shaped by the week’s forecast, beside a map where whiter land means more snow and blue dots mean it is snowing. A snow finder, snow tracker and mountain snow forecast.">
+<meta name="claude:search" content="A world snow map that says how far you are from the nearest snow, mountains included. Pick a town or a peak, or use your location, then see where snow is lying, where it is snowing now, on low ground and on mountains, rated out of five, or the chance of snow on each of the next days. Warns people to be ready for snow, with a checklist for driving and walking. A winter sky with falling flakes, very large snow-capped type and a snowdrift shaped by the week’s forecast, beside a map where whiter land means more snow and blue dots mean it is snowing. A snow finder, snow tracker and mountain snow forecast.">
 <meta name="description" content="How far is the nearest snow? Snow on the ground now and the chance of snow for the week ahead, in towns and on mountain tops worldwide.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2312343b'/%3E%3Cpath d='M16 5v22M6.5 10.5l19 11M25.5 10.5l-19 11' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet.css">
@@ -41,6 +41,7 @@
       <p id="roadnote" hidden>Your place, to about 1 km, goes to <a href="https://routing.openstreetmap.de/about.html">FOSSGIS routing</a>. Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, routed by <a href="https://project-osrm.org/">OSRM</a>. <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a></p>
     </div>
 
+    <p id="warn"><strong>Going there? Be ready for snow.</strong> Roads and paths can be icy, blocked or closed. <a href="#ready">What to check and take</a></p>
     <div id="also"></div>
 
     <p id="dayhead"></p>
@@ -57,6 +58,33 @@
       <div id="sort" class="pick" role="group" aria-label="Sort" hidden><button type="button" data-s="near" aria-pressed="true">Nearest</button><button type="button" data-s="best" aria-pressed="false">Best snow</button></div></div>
     <ol id="next"></ol>
    </div>
+
+    <section id="ready" tabindex="-1">
+      <h2>Before you go</h2>
+      <div>
+        <h3>Driving</h3>
+        <ul>
+          <li>Check the weather warnings and road closures. If the advice is not to travel, don’t.</li>
+          <li>Clear snow off every window, the lights and the roof.</li>
+          <li>Go slowly and leave a big gap. Stopping on ice can take ten times as far.</li>
+          <li>Use winter tyres or chains where the law or the road needs them.</li>
+          <li>Take warm clothes, a blanket, food, water, a shovel, a torch and a charged phone.</li>
+          <li>If you’re stuck, stay with the car. Keep snow clear of the exhaust, or the fumes can kill.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Walking</h3>
+        <ul>
+          <li>Check the mountain forecast and the avalanche bulletin. It is far colder and windier on top.</li>
+          <li>Wear warm layers, waterproofs and boots that grip. Take a hat and spare gloves.</li>
+          <li>Take a map and compass, a head torch, food and a charged phone. Snow hides paths and it gets dark early.</li>
+          <li>Hills in snow can need an ice axe and crampons. Don’t go up without them, or without knowing how to use them.</li>
+          <li>Tell someone your route and when you’ll be back.</li>
+          <li>Turn back early if the weather or the ground gets worse.</li>
+        </ul>
+      </div>
+      <p>In an emergency call 112 in Europe, 999 or 112 in the UK, or 911 in the US and Canada. Look up the number before you go anywhere else. This site can’t tell you whether a road or a route is safe.</p>
+    </section>
 
     <details id="detail">
       <summary>The detail</summary>
