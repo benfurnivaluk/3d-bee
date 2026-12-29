@@ -1007,6 +1007,59 @@ function fall(t) {
 let onScreen = true;
 new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; if (onScreen) snowfall(); }).observe($('sky'));
 
+/* The arrow: up is north, or on a phone with a compass, up is the way the phone faces. Only from the visitor's
+   own location: from a town they searched for, it would point the wrong way */
+const COMPASS = matchMedia('(pointer:coarse)').matches && 'DeviceOrientationEvent' in window;
+const asksFirst = COMPASS && typeof DeviceOrientationEvent.requestPermission === 'function';      // iPhones stay silent until asked
+let aim = 0, facing = null, wanted = true, turned = 0;
+function point(b = aim) {
+  aim = b;
+  const live = facing !== null && wanted && !!me.here, to = live ? aim - facing : aim;
+  turned += ((to - turned) % 360 + 540) % 360 - 180;               // the short way round
+  $('arrow').style.transform = `rotate(${turned.toFixed(1)}deg)`;
+  $('aim').classList.toggle('live', live);
+  $('compass').textContent = live ? 'Live' : 'Compass';
+  $('compass').setAttribute('aria-label', live ? 'Compass on: the arrow turns as you do' : 'Use the compass to point the arrow');
+  $('compass').setAttribute('aria-pressed', live);
+}
+/* Which way the top of the screen faces, in degrees from north, or null */
+function headingOf(e) {
+  const turn = screen.orientation?.angle ?? window.orientation ?? 0;
+  if (typeof e.webkitCompassHeading === 'number') return e.webkitCompassAccuracy < 0 ? null : e.webkitCompassHeading + turn;
+  if (!e.absolute || e.alpha === null || e.beta === null || e.gamma === null) return null;
+  const [a, b, g, t] = [e.alpha, e.beta, e.gamma, turn].map(d => d * RAD), { sin, cos } = Math;
+  // the way the top of the screen points, plus the way its back faces: together they work whether it is held flat or upright
+  const east = cos(t) * -sin(a) * cos(b) + sin(t) * (cos(a) * cos(g) - sin(a) * sin(b) * sin(g)) - (cos(a) * sin(g) + sin(a) * sin(b) * cos(g));
+  const north = cos(t) * cos(a) * cos(b) + sin(t) * (sin(a) * cos(g) + cos(a) * sin(b) * sin(g)) - (sin(a) * sin(g) - cos(a) * sin(b) * cos(g));
+  return Math.hypot(east, north) < .2 ? null : Math.atan2(east, north) / RAD;
+}
+function onTurn(e) {
+  const h = headingOf(e); if (h === null) return;
+  const first = facing === null, by = first ? 0 : ((h - facing) % 360 + 540) % 360 - 180;
+  if (!first && Math.abs(by) < .5) return;
+  facing = first ? h : facing + by * .4;                           // steadies a jittery compass
+  if (first) offerCompass();
+  if (wanted && me.here) point();
+}
+function listen() {
+  const name = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+  removeEventListener(name, onTurn); addEventListener(name, onTurn);
+}
+function offerCompass() {
+  const can = COMPASS && !!me.here && !$('arrow').hasAttribute('hidden');
+  if (can && facing === null) listen();
+  $('compass').hidden = !can || !(asksFirst || facing !== null);   // other phones show it once their compass has answered
+}
+$('compass').onclick = async () => {
+  if (wanted && facing !== null) { wanted = false; return point(); }
+  if (asksFirst && facing === null) {
+    const yes = await DeviceOrientationEvent.requestPermission().catch(() => 'denied');
+    if (yes !== 'granted') { $('compass').textContent = 'Not allowed'; return; }
+    listen();
+  }
+  wanted = true; point();
+};
+
 /* Size the big word to fill the line, changing the width of the letters before their height */
 function fit() {
   const el = $('far'), row = $('hero'), chars = el.textContent.length;
@@ -1065,15 +1118,16 @@ function render(refit) {
   $('search').classList.toggle('long', me.name.length > 15);
   drawViews();
   $('arrow').toggleAttribute('hidden', !hit || !hit.km);
+  offerCompass();
   if (!hit) put(view < 0 ? 'has snow' : 'can expect snow', 'Nowhere', '', view < 0 ? 'near it on the map.' : `near it ${onDay(view)}.`);
   else if (!hit.km) put('', 'Snow', '', view === -2 ? hit.rep ? cap(`at ${airportName(hit.rep)} now`) : 'Falling here now' : view < 0 ? 'On the ground here' : dayTime(hit));
   else if (road) {
     const f = split(road.km);
-    $('arrow').style.transform = `rotate(${bearing(me.lat, me.lon, road.lat, road.lon)}deg)`;
+    point(bearing(me.lat, me.lon, road.lat, road.lon));
     put(`${view < 0 ? 'is' : 'will be'} ${f.under ? 'under' : 'about'}`, f.text, f.unit, `by road from ${snowWord}, ${site(road)}, ${say(road)}.`);
   } else {
     const f = split(hit.km), b = bearing(me.lat, me.lon, hit.lat, hit.lon);
-    $('arrow').style.transform = `rotate(${b}deg)`;
+    point(b);
     put('', (f.under ? '<' : '') + f.text, f.unit + ' away', cap(site(hit)) + (view < 0 ? '' : `\n${dayTime(hit)}`));
     $('arrow').setAttribute('aria-label', `To the ${compass(b)}`);
   }
@@ -1329,7 +1383,7 @@ const whereabouts = () => new Promise(done => {
 function goTo(c) {
   const near = nameNear(c.latitude, c.longitude);
   // two decimals is about 1 km: plenty for this, and nothing more exact is kept
-  setPlace({ lat: +c.latitude.toFixed(2), lon: +c.longitude.toFixed(2), name: near.startsWith('near ') ? near.slice(5) : 'Your location' });
+  setPlace({ lat: +c.latitude.toFixed(2), lon: +c.longitude.toFixed(2), name: near.startsWith('near ') ? near.slice(5) : 'Your location', here: true });
 }
 $('locate').onclick = async () => {
   $('note').textContent = 'Finding you…'; $('locate').setAttribute('aria-busy', true);
@@ -1404,7 +1458,7 @@ const linked = (() => {
 function firstPlace() {
   if (linked && Math.abs(linked.lat) <= 90 && Math.abs(linked.lon) <= 180) return setPlace(linked);
   const saved = store.get('place');
-  if (saved && Number.isFinite(saved.lat) && Number.isFinite(saved.lon) && saved.name) return setPlace(saved);
+  if (saved && Number.isFinite(saved.lat) && Number.isFinite(saved.lon) && saved.name) return setPlace({ ...saved, here: false });      // they may have moved since
   const city = fold((Intl.DateTimeFormat().resolvedOptions().timeZone || '').split('/').pop().replace(/_/g, ' '));
   const p = places.find(p => fold(p.name) === city);
   if (p) setPlace({ lat: p.lat, lon: p.lon, name: p.name, ...(p.cc && { cc: p.cc }) }, `Showing ${p.name}, guessed from your time zone.`);
