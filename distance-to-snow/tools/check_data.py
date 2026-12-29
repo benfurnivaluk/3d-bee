@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Stop bad data going live: run after update_snow.py, before saving. Exits with an error if anything looks wrong."""
-import gzip, json, sys
+import gzip, json, shutil, subprocess, sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -36,4 +36,9 @@ if not wrong:
     if air.min() < -85 or air.max() > 58 or not -5 < np.median(air) < 25:
         wrong.append(f"temperatures run from {air.min()} to {air.max()}")
     print(f"forecast {meta['run'][:10]}, snow lying on {lying:.0%} of land, likely on {(chance >= 50).mean():.0%}")
-sys.exit("Not saved: " + "; ".join(wrong) if wrong else 0)
+if wrong:
+    sys.exit("Not saved: " + "; ".join(wrong))
+
+# The pages for each place come from the same data. Yesterday's stay if this fails: they carry their own date
+if not shutil.which("node") or subprocess.run(["node", str(DATA.parent / "tools/build_pages.mjs")]).returncode:
+    print("::warning::The pages for each place were not updated")

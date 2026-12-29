@@ -1128,13 +1128,7 @@ function render(refit) {
 
   $('dayhead').textContent = view < 0 ? '' : `New snow ${own !== null ? 'on' : 'in'} ${me.name}: the chance, and how deep`;
   // surer days are set heavier
-  // how much: the middle forecast to the amount only 1 in 10 beats, in whole cm or inches
-  const deep = d => {
-    if (own === null && (home === null || !amounts)) return '';
-    const [lo, hi] = (own !== null ? [topLayer(2, d, own), topLayer(3, d, own)] : [amount(0, d, home), amount(1, d, home)]).map(v => uncm(v) / (units === 'us' ? 2.54 : 1));
-    const a = Math.round(lo), b = Math.round(hi), unit = units === 'us' ? '\u00a0in' : '\u00a0cm';
-    return (hi < .1 ? '0' : hi < 1 ? '&lt;1' : a === b ? b : `${a}–${b}`) + unit;
-  };
+  const deep = d => deepOn(d, own, home).replace('<', '&lt;');
   const tab = (v, name, value, p) => `<button type="button" data-v="${v}" aria-pressed="${v === view}">${name}<b style="font-weight:${250 + Math.round(p * 6.5)}; font-stretch:78%">${value}</b><small>${deep(v)}</small></button>`;
   $('days').style.setProperty('--n', days.length);
   $('days').innerHTML = view < 0 ? '' : days.map(d => { const p = hereChance(d); return tab(d, dayName(d, 'short'), p === null ? '–' : pct(p).replace('<', '&lt;'), p || 0); }).join('');
@@ -1176,6 +1170,13 @@ function render(refit) {
 }
 
 const expired = () => days.length ? '' : `This forecast ran out on ${dateOf(meta.days.at(-1))}. The snow map needs updating.`;
+/* New snow on a day, in whole cm or inches: the middle forecast to the amount only 1 in 10 beats */
+function deepOn(d, own, home) {
+  if (own === null && (home === null || !amounts)) return '';
+  const [lo, hi] = (own !== null ? [topLayer(2, d, own), topLayer(3, d, own)] : [amount(0, d, home), amount(1, d, home)]).map(v => uncm(v) / (units === 'us' ? 2.54 : 1));
+  const a = Math.round(lo), b = Math.round(hi);
+  return (hi < .1 ? '0' : hi < 1 ? '<1' : a === b ? b : `${a}–${b}`) + (units === 'us' ? '\u00a0in' : '\u00a0cm');
+}
 function setPlace(p, note = '') {
   me = p; picked = null; roadFailed = false; store.set('place', p);
   if (me.top != null && !peaks[me.top]) me.top = null;
@@ -1288,7 +1289,16 @@ async function unzip(b) {
 }
 const text = async name => new TextDecoder().decode(await load(name));
 
+/* A link from one of the pages about a place, such as #place=53.48,-2.24,GB,Manchester (a mountain has its number instead
+   of a country). Taken off the address at once, so that nothing else on the page can pass it on */
+const linked = (() => {
+  const m = /^#place=(-?[\d.]+),(-?[\d.]+),(\w+),(.+)$/.exec(location.hash);
+  if (!m) return null;
+  history.replaceState(null, '', location.pathname + location.search);
+  try { return { lat: +m[1], lon: +m[2], name: decodeURIComponent(m[4]).slice(0, 80), ...(/^\d/.test(m[3]) ? { top: +m[3] } : { cc: m[3] }) }; } catch { return null; }
+})();
 function firstPlace() {
+  if (linked && Math.abs(linked.lat) <= 90 && Math.abs(linked.lon) <= 180) return setPlace(linked);
   const saved = store.get('place');
   if (saved && Number.isFinite(saved.lat) && Number.isFinite(saved.lon) && saved.name) return setPlace(saved);
   const city = fold((Intl.DateTimeFormat().resolvedOptions().timeZone || '').split('/').pop().replace(/_/g, ' '));
@@ -1298,42 +1308,47 @@ function firstPlace() {
   try { localStorage.removeItem('snow-place'); } catch { /* a guess is not a choice */ }
 }
 
+/* Everything the answers need. tools/build_pages.mjs uses it too */
+async function readData() {
+  const towns = text('places.bin');
+  towns.catch(() => {});
+  let outline, summits, where, spread;
+  [meta, snow, outline, tops, terrain, seen, summits, where, spread] = await Promise.all([text('meta.json').then(JSON.parse), load('snow.bin'), text('map.json').then(JSON.parse),
+    load('tops.bin'), load('terrain.bin'), load('seen.bin'), text('peaks.bin'), load('countries.bin'),
+    fetch('data/detail.txt').then(r => r.ok ? r.text() : '').catch(() => '')]);
+  const cut = where.indexOf(10);
+  codes = new TextDecoder().decode(where.subarray(0, cut)).split('\t'); lands = where.subarray(cut + 1);
+  if (lands.length !== 1500 * 3600) throw new Error('countries.bin is the wrong size');
+  if (snow.length !== size() * (2 + meta.days.length)) throw new Error('snow.bin does not match meta.json');
+  peakAt = new Int32Array(size()).fill(-1);
+  peaks = summits.split('\n').map((l, id) => {
+    const [cell, lat, lon, high, ground, name] = l.split('\t');
+    peakAt[cell] = id;
+    return { id, cell: +cell, lat: +lat, lon: +lon, high: +high, ground: +ground, name };
+  });
+  if (tops.length !== peaks.length * (1 + 4 * meta.days.length)) throw new Error('tops.bin does not match peaks.bin');
+  for (const p of peaks) p.sat = satellite(p.lat, p.lon);
+  // flat squares where the satellite sees snow that the 25 km average misses
+  onlySeen = new Uint8Array(size());
+  for (let i = 0; i < size() / 2; i++) {
+    if (snow[i] === SEA || peakAt[i] >= 0 || snow[size() + i] >= logByte(LYING)) continue;
+    const r = Math.floor(i / meta.cols) * 5, c = (i % meta.cols) * 5;
+    let n = 0;
+    for (let y = -2; y < 3; y++) for (let x = -2; x < 3; x++) if (r + y >= 0 && r + y < 1800) n += seenAt(r + y, c + x);
+    if (n >= 5) { onlySeen[i] = 1; snow[size() + i] = logByte(LYING); }
+  }
+  byHeight = peaks.filter(p => p.name).sort((a, b) => b.high - a.high);
+  land = outline.land.flatMap(whole).map(shape); borders = outline.borders.map(shape); squares = spread;
+  places = (await towns).split('\n').map(l => { const [name, cc, region, lat, lon] = l.split('\t'); return { name, cc, region, lat: +lat, lon: +lon }; });
+}
+
 async function start() {
-  const asked = whereabouts();
+  const asked = linked ? null : whereabouts();   // someone who came for one place isn’t moved to another
   const lang = navigator.language || '';
   units = store.get('units') || (/-US$/.test(lang) ? 'us' : /-GB$/.test(lang) ? 'mi' : 'km');
   $('units').value = units;
   try {
-    const towns = text('places.bin');
-    towns.catch(() => {});
-    let outline, summits, where, spread;
-    [meta, snow, outline, tops, terrain, seen, summits, where, spread] = await Promise.all([text('meta.json').then(JSON.parse), load('snow.bin'), text('map.json').then(JSON.parse),
-      load('tops.bin'), load('terrain.bin'), load('seen.bin'), text('peaks.bin'), load('countries.bin'),
-      fetch('data/detail.txt').then(r => r.ok ? r.text() : '').catch(() => '')]);
-    const cut = where.indexOf(10);
-    codes = new TextDecoder().decode(where.subarray(0, cut)).split('\t'); lands = where.subarray(cut + 1);
-    if (lands.length !== 1500 * 3600) throw new Error('countries.bin is the wrong size');
-    if (snow.length !== size() * (2 + meta.days.length)) throw new Error('snow.bin does not match meta.json');
-    peakAt = new Int32Array(size()).fill(-1);
-    peaks = summits.split('\n').map((l, id) => {
-      const [cell, lat, lon, high, ground, name] = l.split('\t');
-      peakAt[cell] = id;
-      return { id, cell: +cell, lat: +lat, lon: +lon, high: +high, ground: +ground, name };
-    });
-    if (tops.length !== peaks.length * (1 + 4 * meta.days.length)) throw new Error('tops.bin does not match peaks.bin');
-    for (const p of peaks) p.sat = satellite(p.lat, p.lon);
-    // flat squares where the satellite sees snow that the 25 km average misses
-    onlySeen = new Uint8Array(size());
-    for (let i = 0; i < size() / 2; i++) {
-      if (snow[i] === SEA || peakAt[i] >= 0 || snow[size() + i] >= logByte(LYING)) continue;
-      const r = Math.floor(i / meta.cols) * 5, c = (i % meta.cols) * 5;
-      let n = 0;
-      for (let y = -2; y < 3; y++) for (let x = -2; x < 3; x++) if (r + y >= 0 && r + y < 1800) n += seenAt(r + y, c + x);
-      if (n >= 5) { onlySeen[i] = 1; snow[size() + i] = logByte(LYING); }
-    }
-    byHeight = peaks.filter(p => p.name).sort((a, b) => b.high - a.high);
-    land = outline.land.flatMap(whole).map(shape); borders = outline.borders.map(shape); squares = spread;
-    places = (await towns).split('\n').map(l => { const [name, cc, region, lat, lon] = l.split('\t'); return { name, cc, region, lat: +lat, lon: +lon }; });
+    await readData();
   } catch (e) {
     console.error(e);
     $('lead').textContent = 'The map didn’t load';
@@ -1355,7 +1370,7 @@ async function start() {
   map.on('popupopen popupclose', e => $('mapwrap').classList.toggle('open', e.type === 'popupopen'));
   firstPlace();
   if (!days.length) $('note').textContent = expired();
-  useAnswer(asked);
+  if (asked) useAnswer(asked);
 
   load('relief.bin').then(q => { relief = unroll(q, 3600); tiles.redraw(); }).catch(e => console.warn('hills:', e));
   isDark.addEventListener('change', () => { tiles.redraw(); render(); });

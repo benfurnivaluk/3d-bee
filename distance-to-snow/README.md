@@ -124,3 +124,11 @@ Contains modified ECMWF open data (CC BY 4.0) and GeoNames data (CC BY 4.0). Sat
 One Google AdSense unit, off until `ADS` at the top of `analytics.js` has the account (`ca-pub-…`) and the unit's number.
 It loads only after a visitor accepts, never uses their interests, and sits between the nearest list and "Outside …",
 away from the safety advice. AdSense also needs its line in `ads.txt` on the main domain, not on this subdomain.
+
+## Pages for each place
+
+`tools/build_pages.mjs` writes a page for each town and mountain listed at its top (`/near/manchester`, `/on/ben-nevis`), plus
+`/places` and `/sitemap.xml`. They are saved in `data/pages/` and `_redirects` gives them their short addresses.
+`check_data.py` runs it after each daily refresh. It runs `app.js` itself, so the pages and the map always agree;
+`app.js` has to keep its `{ … start(); }` shape. The pages carry no analytics, and the link to the map passes the place in
+the part of the address after `#`, which `app.js` removes before anything else can read it.

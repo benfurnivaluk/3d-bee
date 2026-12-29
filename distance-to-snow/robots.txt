@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://snowbyme.neonpyro.co.uk/sitemap.xml

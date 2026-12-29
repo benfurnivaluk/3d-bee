@@ -1,0 +1,4 @@
+/near/* /data/pages/near/:splat 200
+/on/* /data/pages/on/:splat 200
+/places /data/pages/places 200
+/sitemap.xml /data/pages/sitemap.xml 200
