@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Stop bad data going live: run after update_snow.py, before saving. Exits with an error if anything looks wrong."""
+import gzip, json, sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+
+DATA = Path(__file__).resolve().parent.parent / "data"
+read = lambda name: np.frombuffer(gzip.decompress((DATA / name).read_bytes()), "u1")
+meta = json.loads((DATA / "meta.json").read_text())
+size, days, peaks = meta["rows"] * meta["cols"], len(meta["days"]), meta["peaks"]
+wrong = []
+
+for name, want in {"snow.bin": size * (2 + days), "amounts.bin": size * 2 * days, "tops.bin": peaks * (1 + 4 * days),
+                   "ratings.bin": peaks * 3 * (4 + days), "ground.bin": size * (3 + days),
+                   "falling.bin": (size + peaks) * meta["falling"]}.items():
+    got = len(read(name))
+    if got != want:
+        wrong.append(f"{name} has {got} values, not {want}")
+
+age = (datetime.now(timezone.utc) - datetime.fromisoformat(meta["run"])).total_seconds() / 3600
+if not 0 <= age < 54:
+    wrong.append(f"the forecast is {age:.0f} hours old")
+if not wrong:
+    grid = read("snow.bin").reshape(-1, size)
+    land = grid[0] != 255
+    lying, chance = (grid[1][land] >= 20).mean(), grid[2:, land]
+    if not .03 < lying < .7:
+        wrong.append(f"{lying:.0%} of land has lying snow")
+    if chance.max() > 100 or not .0005 < (chance >= 50).mean() < .6:
+        wrong.append("the chances of snow look wrong")
+    print(f"forecast {meta['run'][:10]}, snow lying on {lying:.0%} of land, likely on {(chance >= 50).mean():.0%}")
+sys.exit("Not saved: " + "; ".join(wrong) if wrong else 0)

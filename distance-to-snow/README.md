@@ -25,6 +25,12 @@ It reads about 1.5 GB and takes a minute or two. It also updates `tools/season.n
 
 `tools/build_static.py` rebuilds town names and outlines. It is rarely needed.
 
+### Daily job
+
+`.github/workflows/snow-data.yml` does this every day at about 09:40 UTC, with a second try at about 13:20. `tools/check_data.py` stops data that looks wrong, so the site keeps the old data instead. The timer only runs from the default branch (`main`), and saves to the branch in `SITE_BRANCH`.
+
+Each day replaces the previous day's data commit, so the branch's last commit can change. Fetch before you work on it.
+
 ## How the numbers are made
 
 | Shown | Source |

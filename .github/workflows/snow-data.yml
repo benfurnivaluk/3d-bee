@@ -1,0 +1,68 @@
+name: Refresh snow data
+
+# Fetches the newest forecast for distance-to-snow, checks it and saves it to the site's branch.
+# GitHub only runs the timer from the copy of this file on the default branch.
+on:
+  schedule:
+    - cron: "37 9 * * *"     # the forecast is complete by about 08:10 UTC
+    - cron: "17 13 * * *"    # second try: does nothing if the first one worked
+  workflow_dispatch:
+  push:
+    branches: ["claude/adoring-fermat-prthv7"]
+    paths: [".github/workflows/snow-data.yml", "distance-to-snow/tools/update_snow.py", "distance-to-snow/tools/check_data.py"]
+
+env:
+  SITE_BRANCH: claude/adoring-fermat-prthv7
+
+permissions:
+  contents: write
+
+concurrency:
+  group: snow-data
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SITE_BRANCH }}
+          fetch-depth: 2
+
+      - name: See if today's forecast is already in
+        id: have
+        run: |
+          run=$(jq -r '.run[:10]' distance-to-snow/data/meta.json)
+          if [ "$run" = "$(date -u +%F)" ] && [ "$GITHUB_EVENT_NAME" = schedule ]; then echo "done=yes" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/setup-python@v5
+        if: steps.have.outputs.done != 'yes'
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: distance-to-snow/tools/requirements.txt
+
+      - name: Fetch and check
+        if: steps.have.outputs.done != 'yes'
+        working-directory: distance-to-snow
+        run: |
+          pip install -q -r tools/requirements.txt
+          python tools/update_snow.py
+          python tools/check_data.py
+
+      - name: Save
+        if: steps.have.outputs.done != 'yes'
+        run: |
+          git add distance-to-snow/data distance-to-snow/tools/season.npz
+          if git diff --cached --quiet; then echo "Nothing new"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          message="Snow data: $(jq -r '.run[:10]' distance-to-snow/data/meta.json)"
+          # Each day is about 5 MB, so replace yesterday's data commit rather than pile up 2 GB a year
+          if [ "$(git log -1 --format=%an)" = "github-actions[bot]" ] && [[ "$(git log -1 --format=%s)" == "Snow data: "* ]]; then
+            git commit -q --amend --reset-author -m "$message"
+          else
+            git commit -q -m "$message"
+          fi
+          git push --force-with-lease origin "HEAD:$SITE_BRANCH"

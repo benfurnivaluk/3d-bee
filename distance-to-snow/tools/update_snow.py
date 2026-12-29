@@ -12,7 +12,7 @@ each square (data/peaks.bin) the air is cooled by 6.5 C per 1,000 m of extra hei
 snow in each six hours are split again at that temperature. Snow depth on the tops is a running total of
 the season's falls and melt, kept in tools/season.npz so that each run only adds the new days.
 """
-import gzip, json, os, sys, time, urllib.error, urllib.request
+import gzip, http.client, json, os, sys, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -53,7 +53,7 @@ def fetch(path, start=None, length=None):
             if length is None or len(body) == length:
                 return body
             err = f"{len(body)} bytes, wanted {length}"
-        except (urllib.error.URLError, OSError) as e:
+        except (OSError, http.client.HTTPException) as e:
             err = e
         time.sleep(attempt ** 1.5 * 0.5)
     raise RuntimeError(f"{path}: {err}")
@@ -229,10 +229,19 @@ def satellite(now):
     """Snow cover seen from space, northern half of the world, 0.05 degrees. True = snow."""
     for back in range(6):
         d = now - timedelta(back)
-        try:
-            raw = urllib.request.urlopen("https://noaadata.apps.nsidc.org/NOAA/G02156/1km/"
-                                         f"{d:%Y}/ims{d:%Y%j}_00UTC_1km_v1.3.asc.gz", timeout=60).read()
-        except (urllib.error.URLError, OSError):
+        url = f"https://noaadata.apps.nsidc.org/NOAA/G02156/1km/{d:%Y}/ims{d:%Y%j}_00UTC_1km_v1.3.asc.gz"
+        raw = None
+        for attempt in range(5):                 # only a map that isn't there is worth giving up on
+            try:
+                raw = urllib.request.urlopen(url, timeout=60).read()
+                break
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    break
+            except (OSError, http.client.HTTPException):
+                pass
+            time.sleep(2 + 3 * attempt)
+        if raw is None:
             continue
         rows = [l for l in gzip.decompress(raw).split(b"\n") if len(l) >= 24576 and l[:1].isdigit()]
         a = np.stack([np.frombuffer(l[:24576], "u1") for l in rows])[::-1] - 48
