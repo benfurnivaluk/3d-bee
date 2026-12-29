@@ -62,12 +62,17 @@ function flagSheet() { if (uFl.value) return; const W = globalThis.LIGHT ? 2048 
     g.fillStyle = WHITE; let row = 0; for (let y = lo + .07; y < hi + .1; y += .215, row++) for (let x = -.1 + (row % 2) * .15; x < 3.05; x += .30) { const X = x + (rnd() - .5) * .10, Y = y + (rnd() - .5) * .07, R0 = .066 + rnd() * .026, t = rnd() * 6.28; if (X < edge(Y) + .02) continue; g.beginPath(); for (let j = 0; j < 10; j++) { const q = t + j * .62832, z = j % 2 ? R0 * .40 : R0; g.lineTo(X + z * Math.cos(q), Y + z * Math.sin(q)); } g.fill(); } g.restore(); };
   half(.5, 2.1, -.5, .42, y => .13 + .22 * (y - .6) + .035 * Math.sin(y * 7), .055); half(-.8, .8, 2.4, -.62, z => .36 + .05 * Math.sin(z * 5 + 1), .03);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; uFl.value = t; }
-const FLAGGED = s => { Object.assign(s.uniforms, { uFl }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp;varying vec3 vFn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFp=position;vFn=normal;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uFl;varying vec3 vFp;varying vec3 vFn;').replace('#include <color_fragment>', `#include <color_fragment>
+const FLAGGED = s => { Object.assign(s.uniforms, { uFl }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFp;varying vec3 vFn;varying vec3 vFe;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFp=position;vFn=normal;vFe=(cameraPosition-modelMatrix[3].xyz)*mat3(modelMatrix);');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uFl;varying vec3 vFp;varying vec3 vFn;varying vec3 vFe;').replace('#include <color_fragment>', `#include <color_fragment>
 if(diffuse.r>1.5){vec3 c=vFp,n=abs(normalize(vFn));float az=abs(c.z),w=.87-az;
  vec3 sd=texture2D(uFl,vec2(c.x+3.4,clamp(c.y+w-.5,.01,1.59))/vec2(6.4,3.2)).rgb,tp=texture2D(uFl,vec2(c.x+3.4,clamp(c.z+2.4,1.61,3.19))/vec2(6.4,3.2)).rgb,en=texture2D(uFl,vec2(clamp(c.x+(c.x>0.?w:-w)+3.4,.02,6.38),clamp(c.y-.5,.01,1.59))/vec2(6.4,3.2)).rgb;
  bool top=(c.y>1.78&&n.z<.6&&(n.y>.45||c.x>0.))||(c.y>1.17&&c.x>.55&&az<.76&&n.z<.7);vec3 f=top?tp:n.x>.7?en:sd;
  if(c.y<.92&&az<.76&&c.x<.95&&c.x>-1.3)f=vec3(.92);
+ /* the livery is on the outside only: backs of panels, and edges seen from the cabin side, are plain white */
+ {vec3 q=normalize(vFn),e=vFe;float sg=c.z<0.?-1.:1.;bool cab=abs(e.z)<.80&&e.y>.6&&e.y<1.88&&e.x<.75&&e.x>-2.1;
+ bool back=!gl_FrontFacing,far=az>.6&&e.z*sg<az-.04&&!(c.x>.4&&e.x>c.x)&&(back||(q.z*sg<.5&&q.y<.45&&!(q.x<-.5&&c.x<-1.15)));
+ far=far||(back&&((az<.68&&c.y<1.84&&c.x<-1.15&&e.x>c.x+.1)||(c.y>1.8&&e.y<c.y&&c.x<.4)));
+ if(c.x<.95&&(far||cab)&&!(c.x>.8&&c.y>1.15&&q.y>.3&&!back))f=vec3(.92);}
  diffuseColor.rgb=pow(f,vec3(2.2));}`); };
 // tyres give under the car's weight: each one is pressed flat against whatever it stands on and bulges at the sidewall. The graphics chip bends the shape, so a wheel can turn through its own flat spot
 const uTy = { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, -1, 0, 0)) }, uTk = { value: new THREE.Vector3(.401, .222, .8225) };
