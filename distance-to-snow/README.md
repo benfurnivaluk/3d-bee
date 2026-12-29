@@ -10,7 +10,7 @@ It is a plain static site: no build step, API keys or server code. A visitor's l
 python3 -m http.server 8000 --directory distance-to-snow   # http://localhost:8000
 ```
 
-Any static host will do. "Use my location" needs `https://` (or localhost).
+Any static host will do. The site asks for the visitor's location as it opens, and falls back to their last place, then a guess from their time zone. Location needs `https://` (or localhost).
 
 ## Update the snow
 

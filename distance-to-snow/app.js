@@ -766,10 +766,11 @@ function render(refit) {
   fit();
 }
 
+const expired = () => days.length ? '' : `This forecast ran out on ${dateOf(meta.days.at(-1))}. The snow map needs updating.`;
 function setPlace(p, note = '') {
   me = p; picked = null; roadFailed = false; store.set('place', p);
   if (me.top != null && !peaks[me.top]) me.top = null;
-  $('note').textContent = note;
+  $('note').textContent = note || expired();
   render(true);
 }
 
@@ -818,16 +819,30 @@ $('search').onkeydown = e => {
   if (e.key === 'Enter') { e.preventDefault(); choose(found[pick]); }
 };
 
-$('locate').onclick = () => {
-  const no = () => { $('note').textContent = 'Your browser didn’t share a location. Search for a town, or click the map.'; };
-  if (!navigator.geolocation) return no();
+/* Where the visitor is, or null if they or their browser say no */
+const whereabouts = () => new Promise(done => {
+  if (!navigator.geolocation) return done(null);
+  navigator.geolocation.getCurrentPosition(p => done(p.coords), () => done(null), { timeout: 12000, maximumAge: 6e5 });
+});
+function goTo(c) {
+  const near = nameNear(c.latitude, c.longitude);
+  // two decimals is about 1 km: plenty for this, and nothing more exact is kept
+  setPlace({ lat: +c.latitude.toFixed(2), lon: +c.longitude.toFixed(2), name: near.startsWith('near ') ? near.slice(5) : 'Your location' });
+}
+$('locate').onclick = async () => {
   $('note').textContent = 'Finding you…';
-  navigator.geolocation.getCurrentPosition(({ coords: c }) => {
-    const near = nameNear(c.latitude, c.longitude);
-    // two decimals is about 1 km: plenty for this, and nothing more exact is kept
-    setPlace({ lat: +c.latitude.toFixed(2), lon: +c.longitude.toFixed(2), name: near.startsWith('near ') ? near.slice(5) : 'Your location' });
-  }, no, { timeout: 12000, maximumAge: 6e5 });
+  const c = await whereabouts();
+  if (c && places) goTo(c);
+  else $('note').textContent = 'Your browser didn’t share a location. Search for a town, or click the map.';
 };
+/* Asked for as the page opens. Until there is an answer, or if it is no, the last or likeliest place stays */
+async function useAnswer(asked) {
+  const place = me, note = $('note').textContent;
+  $('note').textContent = 'Share your location to see the snow nearest you.';
+  const c = await asked;
+  if (me !== place) return;                        // they chose somewhere meanwhile
+  if (c && document.activeElement !== $('search')) goTo(c); else $('note').textContent = note;
+}
 $('days').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   view = +b.dataset.v; picked = null; roadFailed = false; map.closePopup(); tiles.redraw(); render(true);
@@ -864,6 +879,7 @@ function firstPlace() {
 }
 
 async function start() {
+  const asked = whereabouts();
   const lang = navigator.language || '';
   units = store.get('units') || (/-US$/.test(lang) ? 'us' : /-GB$/.test(lang) ? 'mi' : 'km');
   $('units').value = units;
@@ -914,7 +930,8 @@ async function start() {
   towns = L.layerGroup().addTo(map); route = L.layerGroup().addTo(map);
   map.on('moveend resize', drawTowns); map.on('click', popup);
   firstPlace();
-  if (!days.length) $('note').textContent = `This forecast ran out on ${dateOf(meta.days.at(-1))}. The snow map needs updating.`;
+  if (!days.length) $('note').textContent = expired();
+  useAnswer(asked);
 
   load('falling.bin').then(f => { fall3 = pickFall(f); if (fall3) { tiles.redraw(); render(); } }).catch(e => console.warn('falling:', e));
   Promise.all([load('ratings.bin'), load('ground.bin')]).then(([r, g]) => {
