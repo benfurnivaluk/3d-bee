@@ -1,3 +1,6 @@
+/places/ /places 301
+/near/:place/ /near/:place 301
+/on/:place/ /on/:place 301
 /near/* /data/pages/near/:splat 200
 /on/* /data/pages/on/:splat 200
 /places /data/pages/places 200

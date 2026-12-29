@@ -319,3 +319,6 @@ td b{font-weight:800}
 
 @media(min-width:821px) and (max-width:1180px){#views button,#days button{font-stretch:74%}#days b{font-stretch:66%!important}}
 @media(max-width:360px){#views button{font-size:15px;font-stretch:74%}h1{white-space:nowrap}#mapdays button{font-size:13px;font-stretch:66%}}
+
+/* Holds the room the answer will need, so the map and the text below don't jump when it arrives */
+#views[hidden]~#answer{min-height:19rem}

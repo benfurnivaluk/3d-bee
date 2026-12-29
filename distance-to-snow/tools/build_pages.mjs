@@ -54,7 +54,11 @@ const date = (iso, o) => new Date(iso).toLocaleDateString('en-GB', { timeZone: '
 const day = iso => date(iso + 'T00:00Z', { weekday: 'long', day: 'numeric', month: 'short' }).replace(',', '');
 const updated = `${date(meta.built, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${meta.built.slice(11, 16)} UTC`;
 const MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M9 3.6l3 2.6 3-2.6M9 20.4l3-2.6 3 2.6"/></svg>';
-const page = (path, title, about, body) => `<!DOCTYPE html>
+const ALT = 'A map of the UK and Ireland with snow in white and the deepest in violet, beside the words: How far is the nearest snow?';
+const crumbs = (path, name) => path === '/places' ? '' : `\n<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [['Distance to snow', '/'], ['Snow by place', '/places'], [name, path]].map(([name, path], k) => ({ '@type': 'ListItem', position: k + 1, name, item: SITE + path })) }).replace(/</g, '\\u003c')}</script>`;
+/* What a search result has room for: whole sentences, up to about 160 letters */
+const fit = (...lines) => lines.reduce((s, l) => s.length + l.length < 160 ? (s + ' ' + l).trim() : s, '');
+const page = (path, title, about, body, name) => `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -68,12 +72,15 @@ const page = (path, title, about, body) => `<!DOCTYPE html>
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(about)}">
 <meta property="og:url" content="${SITE}${path}">
-<meta property="og:image" content="${SITE}/share.png">
+<meta property="og:image" content="${SITE}/share.png?v=2">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${ALT}">
+<meta property="og:locale" content="en_GB">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icon.svg">
-<link rel="stylesheet" href="/pages.css?v=2">
+<link rel="apple-touch-icon" href="/touch.png">
+<link rel="stylesheet" href="/pages.css?v=3">${crumbs(path, name)}
 </head>
 <body>
 <header><a href="/">${MARK}Distance to snow</a></header>
@@ -94,11 +101,17 @@ const likely = a => {
   return w.length ? `New snow is likely on ${w.length === 1 ? day(w[0].day) : w.length === a.week.length ? 'every day this week' : `${w.slice(0, -1).map(x => day(x.day).split(' ')[0]).join(', ')} and ${day(w.at(-1).day).split(' ')[0]}`}.`.replace('on every', 'every')
     : top.odds ? `No day this week is likely to bring new snow. The best chance is ${a.pct(top.odds)}, on ${day(top.day)}.` : 'No new snow is forecast this week.';
 };
+const soon = a => a.week.some(w => w.odds >= 50) ? likely(a) : 'New snow is unlikely this week.';
 const map = (p, id) => `<p><a class="go" href="/#place=${p.lat},${p.lon},${id},${encodeURIComponent(p.name)}">See it on the map</a></p>`;
 
 rmSync(OUT, { recursive: true, force: true });
 for (const d of ['near', 'on']) mkdirSync(join(OUT, d), { recursive: true });
 const made = [], check = [], missing = [];
+const hill = name => peaks.filter(q => (q.name === name || q.name.startsWith(name + ' - ')) && q.lat > 49 && q.lat < 61 && q.lon > -11 && q.lon < 2).sort((x, y) => y.high - x.high)[0];
+const spots = [...Object.entries(TOWNS).flatMap(([cc, all]) => names(all).map(name => [name, places.find(p => p.cc === cc && p.name === name), '/near/'])), ...names(TOPS).map(name => [name, hill(name), '/on/'])]
+  .filter(s => s[1]).map(([name, p, dir]) => ({ name, path: dir + slug(name), lat: p.lat, lon: p.lon }));
+/* The six pages closest to this one */
+const nearby = (path, p) => `<h2>Nearby places</h2><ul class="all">${spots.filter(s => s.path !== path).map(s => [(s.lat - p.lat) ** 2 + ((s.lon - p.lon) * Math.cos(p.lat * Math.PI / 180)) ** 2, s]).sort((a, b) => a[0] - b[0]).slice(0, 6).map(([, s]) => `<li><a href="${s.path}">${esc(s.name)}</a></li>`).join('')}</ul>`;
 for (const [cc, all] of Object.entries(TOWNS)) for (const name of names(all)) {
   const p = places.find(p => p.cc === cc && p.name === name);
   if (!p) { missing.push(name); continue; }
@@ -107,7 +120,7 @@ for (const [cc, all] of Object.entries(TOWNS)) for (const name of names(all)) {
   if (!b) { missing.push(name + ' (no snow anywhere)'); continue; }
   const big = b.km ? `${b.under ? 'Under ' : ''}${b.text} ${b.unit}` : 'Here';
   const line = b.km ? `The nearest lying snow to ${name} is ${b.under ? 'under' : 'about'} ${b.text} ${b.unit} ${b.way}, ${b.site}, ${b.deep}.` : `Snow is lying in ${name}, ${b.deep}.`;
-  writeFileSync(join(OUT, path + '.html'), page(path, `Nearest snow to ${name}, updated daily`, `${line} ${likely(a)}`, `<h1>Nearest snow to ${esc(name)}</h1>
+  writeFileSync(join(OUT, path + '.html'), page(path, `${name} snow forecast and nearest snow`, fit(line, soon(a), 'Updated daily.'), `<h1>Nearest snow to ${esc(name)}</h1>
 <p class="big">${big}</p>
 <p class="lead">${esc(line)}</p>
 ${b.abroad ? `<p>The data shows no lying snow in ${esc(a.land)}, so this is the nearest abroad.</p>` : ''}${b.guess ? '<p class="small">Estimated from this season’s weather: the satellite hadn’t picked it up.</p>' : ''}
@@ -117,18 +130,19 @@ ${warn}
 <p>${esc(likely(a))}</p>
 ${week(a)}
 ${a.near.length ? `<h2>${b.km ? 'Nearest lying snow' : 'More lying snow'} in ${esc(a.land)}</h2>\n${list(a.near)}\n<p class="small">Straight-line distances. Mountain depths are at the top.</p>` : ''}
-${a.abroad.length ? `<section class="abroad"><h2>Outside ${esc(a.land)}</h2>\n${list(a.abroad, true)}</section>` : ''}`));
+${a.abroad.length ? `<section class="abroad"><h2>Outside ${esc(a.land)}</h2>\n${list(a.abroad, true)}</section>` : ''}
+${nearby(path, p)}`, name));
   made.push({ path, name, cc }); check.push({ name, lat: p.lat, lon: p.lon, cc, big, site: b.site, week: a.week.map(w => a.pct(w.odds ?? 0) + ' ' + w.deep + ' ' + w.when) });
 }
 for (const name of names(TOPS)) {
   // some names carry a second one, "Snowdon - Yr Wyddfa", and some hills share a name: the highest in Britain and Ireland
-  const q = peaks.filter(q => (q.name === name || q.name.startsWith(name + ' - ')) && q.lat > 49 && q.lat < 61 && q.lon > -11 && q.lon < 2).sort((x, y) => y.high - x.high)[0];
+  const q = hill(name);
   if (!q) { missing.push(name); continue; }
   const me = { lat: q.lat, lon: q.lon, name, top: q.id };
   app.use(me, 'mi');
   const a = app.answer(), path = `/on/${slug(name)}`, s = a.lying, mood = s.yes ? 'Likely' : s.cm >= 1 ? 'Maybe' : 'Unlikely';
   const line = s.yes ? `There is probably snow on top of ${name} (${a.high})${s.cm >= 1 ? `, ${s.deep} deep` : ', seen by satellite, but its depth is unknown'}.` : s.cm >= 1 ? `There may be a thin or patchy cover on top of ${name} (${a.high}), but nothing deeper shows in the data.` : `The data shows no lying snow on top of ${name} (${a.high}). Ice and old drifts can still be there.`;
-  writeFileSync(join(OUT, path + '.html'), page(path, `Is there snow on ${name}? Updated daily`, `${line} ${likely(a)}`, `<h1>Is there snow on ${esc(name)}?</h1>
+  writeFileSync(join(OUT, path + '.html'), page(path, `Is there snow on ${name}? Depth and forecast`, fit(line, soon(a), 'Updated daily.'), `<h1>Is there snow on ${esc(name)}?</h1>
 <p class="big">${mood}</p>
 <p class="lead">${esc(line)}</p>
 ${s.yes && q.sat === false ? '<p class="small">Estimated from this season’s weather: the satellite hadn’t picked it up.</p>' : ''}
@@ -137,7 +151,8 @@ ${warn}
 <h2>Will it snow on ${esc(name)}?</h2>
 <p>${esc(likely(a))}</p>
 ${week(a)}
-${!s.yes && a.near.length ? `<h2>Nearest lying snow in ${esc(a.land)}</h2>\n${list(a.near)}\n<p class="small">Straight-line distances. Mountain depths are at the top.</p>` : ''}`));
+${!s.yes && a.near.length ? `<h2>Nearest lying snow in ${esc(a.land)}</h2>\n${list(a.near)}\n<p class="small">Straight-line distances. Mountain depths are at the top.</p>` : ''}
+${nearby(path, q)}`, name));
   made.push({ path, name, top: true }); check.push({ name, ...me, big: mood, week: a.week.map(w => a.pct(w.odds) + ' ' + w.deep + ' ' + w.when) });
 }
 const links = f => `<ul class="all">${made.filter(f).sort((a, b) => a.name.localeCompare(b.name)).map(m => `<li><a href="${m.path}">${esc(m.name)}</a></li>`).join('')}</ul>`;

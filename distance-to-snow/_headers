@@ -1,0 +1,5 @@
+# Only the real address belongs in search results
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex
