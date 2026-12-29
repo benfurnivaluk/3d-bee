@@ -100,13 +100,13 @@ Gzipped bytes, one layer after another. Depths and amounts are stored as `20 × 
 
 - `snow.bin`: 601 rows (90°N to 60°S) × 1440 columns (from 180°W). Height (÷25 m, 255 = sea), depth, then chance for each day.
 - `amounts.bin`: same grid. Middle amount for each day, then high amount for each day.
-- `peaks.bin`: one summit per line: grid cell, latitude, longitude, height, average ground height, name.
+- `peaks.bin`: one summit per line: grid cell, latitude, longitude, height, average ground height, name. The page reads `summits.bin` and `towns.bin`, which `tools/pack_names.py` makes from this and `places.bin`.
 - `tops.bin`: one value per summit, in that order. Depth, then for each day: chance halfway up, chance on top, middle amount, high amount.
 - `airports.bin`: code and name of each airport that sends reports.
 - `countries.bin`: a line of country codes, then a 0.1° grid from 90N to 60S saying which one each square is in (1 is the first, 0 is none).
 - `ratings.bin`: one value per summit, each at three heights (foot, halfway, top). Depth, new snow in three days, mean temperature (°C + 100) and rating now, then rating for each day. A rating byte is score × 16 + kind of snow (`KINDS` in `app.js`).
 - `ground.bin`: grids like `snow.bin` for ordinary ground. New snow in three days, mean temperature (°C + 100), rating now, then rating for each day.
-- `falling.bin`: for each three hours after the `ground` time in `meta.json`, a grid like `snow.bin`'s, then one value per summit. Snowfall in fiftieths of a cm.
+- `falling/nowN.bin`: one for each three hours after the `ground` time in `meta.json`: a grid like `snow.bin`'s, then one value per summit. Snowfall in fiftieths of a cm.
 - `seen.bin`: satellite snow, one bit per 0.05° square, 90°N to the equator.
 - `air/nowN.bin`: air temperature at the end of each three hours after the `ground` time, a grid like `snow.bin`'s. `air/dayN.bin`: the low, then the high, of each day. Whole °C + 100, 0 = open sea, each value less the one to its west. Only the file in use is fetched.
 - `detail/ROW_COL.bin`: the close-up map, one file for each 10° square with land (row 0 is 90 to 80°N, column 0 is 180 to 170°W; `detail.txt` says which exist). Heights every 2 km, coasts, borders, lakes, rivers and villages. The format is at the top of `tools/build_detail.py`. Used from zoom 6.

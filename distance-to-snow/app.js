@@ -143,11 +143,12 @@ function airAt(lat, lon, h, v) {
 const airText = t => !t || t.some(Number.isNaN) ? '' : t.length === 1 ? degrees(Math.round(t[0])) : `${degrees(Math.round(t[0])).replace(/\u00a0.*/, '')} to ${degrees(Math.round(t[1]))}`;
 const thickFall = cm => units === 'us' ? Math.max(.1, cm / 2.54).toFixed(1) + '\u00a0in' : cm.toFixed(1) + '\u00a0cm';
 const fallText = cm => `${units === 'us' ? Math.max(.1, cm / 2.54).toFixed(1) + '\u00a0in' : cm.toFixed(1) + '\u00a0cm'} over 3 hours`;
-function pickFall(all) {
-  const k = Math.floor((Date.now() - Date.parse(meta.ground)) / 108e5), one = size() + peaks.length;
-  if (!all || k < 0 || k >= meta.falling || all.length !== one * meta.falling) return null;
-  const from = new Date(Date.parse(meta.ground) + k * 108e5);
-  return { step: k, ground: all.subarray(k * one, k * one + size()), tops: all.subarray(k * one + size(), (k + 1) * one), from, to: new Date(+from + 108e5) };
+async function getFall() {
+  const at = await about(), k = Math.floor((Date.now() - Date.parse(at.ground)) / 108e5);
+  if (!(k >= 0 && k < at.falling)) return null;
+  const f = await load(`falling/now${k}.bin`), squares = at.rows * at.cols, from = new Date(Date.parse(at.ground) + k * 108e5);
+  if (f.length !== squares + at.peaks) throw new Error('wrong size');
+  return { step: k, ground: f.subarray(0, squares), tops: f.subarray(squares), from, to: new Date(+from + 108e5) };
 }
 /* ---------- snow reported by airports ---------- */
 /* A person or a sensor at the airport says snow is falling. Only where the host runs _worker.js */
@@ -509,7 +510,8 @@ function whole(points) {
   if (points.some(p => p[0] < -60) || !points.some((p, k) => k && Math.abs(p[1] - points[k - 1][1]) > 180)) return [points];
   let turn = 0;
   const on = points.map(([la, lo], k) => { if (k) { const d = lo - points[k - 1][1]; turn += d > 180 ? -360 : d < -180 ? 360 : 0; } return [la, lo + turn]; });
-  return [on, on.map(([la, lo]) => [la, lo + (on.some(p => p[1] > 180) ? -360 : 360)])];
+  const across = on.some(p => p[1] > 180) ? -360 : 360;
+  return [on, on.map(([la, lo]) => [la, lo + across])];
 }
 function shape(points) {
   const xy = new Float64Array(points.length * 2), box = [9, 9, -9, -9];
@@ -725,12 +727,12 @@ const SnowTiles = L.GridLayer.extend({
     const el = document.createElement('canvas');
     el.width = el.height = 256 * Math.min(2, Math.ceil(devicePixelRatio || 1));
     let shown = false, fine = false;
-    const draw = near => queue(() => {
+    const draw = near => mapReady.then(() => queue(() => {
       if (!el.isConnected || (fine && !near)) return;       // the map has moved on, or this tile is already better
       fine = !!near;
       paint(el, c.z, c.x, c.y, el.width, near);
       if (!shown) { shown = true; done(null, el); }
-    });
+    }), () => {});
     if (c.z < CLOSE) { draw(); return el; }
     // the close-up once its files are here, and the plain map until then
     const n = 2 ** c.z, x = (c.x % n + n) % n, lat = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) / RAD, near = new Map(), jobs = [];
@@ -1430,7 +1432,11 @@ $('locate').onclick = async () => {
 async function useAnswer(asked) {
   const place = me, note = $('note').textContent;
   $('note').textContent = 'Share your location to see the snow nearest you.';
+  // said yes on an earlier visit: there is no question to answer
+  navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted' && waiting) $('note').textContent = 'Finding you…'; }).catch(() => {});
+  let waiting = true;
   const c = await asked;
+  waiting = false;
   if (me !== place) return;                        // they chose somewhere meanwhile
   if (c && document.activeElement !== $('search')) goTo(c); else $('note').textContent = note;
 }
@@ -1493,7 +1499,9 @@ $('units').onchange = e => { units = e.target.value; store.set('units', units); 
 
 /* ---------- start ---------- */
 async function load(name) {
-  const r = await fetch('data/' + name, { cache: 'no-cache' });
+  const begun = window.early?.[name];                // index.html starts on the first files before this script is here
+  if (begun) delete window.early[name];
+  const r = await (begun || fetch('data/' + name, { cache: 'no-cache' }));
   if (!r.ok) throw new Error(`${name}: ${r.status}`);
   const b = new Uint8Array(await r.arrayBuffer());
   return unzip(b);
@@ -1524,22 +1532,27 @@ function firstPlace() {
 }
 
 /* Everything the answers need. tools/build_pages.mjs uses it too */
+let info = null;
+const about = () => info ??= text('meta.json').then(JSON.parse);
 async function readData() {
-  const towns = text('places.bin');
+  const towns = text('towns.bin');
   towns.catch(() => {});
-  let outline, summits, where, spread;
-  [meta, snow, outline, tops, terrain, seen, summits, where, spread] = await Promise.all([text('meta.json').then(JSON.parse), load('snow.bin'), text('map.json').then(JSON.parse),
-    load('tops.bin'), load('terrain.bin'), load('seen.bin'), text('peaks.bin'), load('countries.bin'),
-    fetch('data/detail.txt').then(r => r.ok ? r.text() : '').catch(() => '')]);
+  let packed, where, spread;
+  [meta, snow, tops, seen, packed, where, spread] = await Promise.all([about(), load('snow.bin'), load('tops.bin'), load('seen.bin'), load('summits.bin'), load('countries.bin'),
+    text('detail.txt').catch(() => '')]);
   const cut = where.indexOf(10);
   codes = new TextDecoder().decode(where.subarray(0, cut)).split('\t'); lands = where.subarray(cut + 1);
   if (lands.length !== 1500 * 3600) throw new Error('countries.bin is the wrong size');
   if (snow.length !== size() * (2 + meta.days.length)) throw new Error('snow.bin does not match meta.json');
   peakAt = new Int32Array(size()).fill(-1);
-  peaks = summits.split('\n').map((l, id) => {
-    const [cell, lat, lon, high, ground, name] = l.split('\t');
+  // packed by tools/pack_names.py
+  const n = meta.peaks, two = (k, id) => packed[k * n + id] | packed[(k + 1) * n + id] << 8, less = b => b << 24 >> 24, small = b => b << 16 >> 16;
+  let cell = 0, high = 0;
+  peaks = new TextDecoder().decode(packed.subarray(8 * n)).split('\n').map((name, id) => {
+    cell += two(0, id); high += small(two(4, id));
+    const lon = cell % 1440 * 25 - 18000 + less(packed[3 * n + id]);
     peakAt[cell] = id;
-    return { id, cell: +cell, lat: +lat, lon: +lon, high: +high, ground: +ground, name };
+    return { id, cell, lat: (9000 - Math.floor(cell / 1440) * 25 + less(packed[2 * n + id])) / 100, lon: (lon < -18000 ? lon + 36000 : lon) / 100, high, ground: high - small(two(6, id)), name };
   });
   if (tops.length !== peaks.length * (1 + 4 * meta.days.length)) throw new Error('tops.bin does not match peaks.bin');
   for (const p of peaks) p.sat = satellite(p.lat, p.lon);
@@ -1553,8 +1566,15 @@ async function readData() {
     if (n >= 5) { onlySeen[i] = 1; snow[size() + i] = logByte(LYING); }
   }
   byHeight = peaks.filter(p => p.name).sort((a, b) => b.high - a.high);
-  land = outline.land.flatMap(whole).map(shape); borders = outline.borders.map(shape); squares = spread;
-  places = (await towns).split('\n').map(l => { const [name, cc, region, lat, lon] = l.split('\t'); return { name, cc, region, lat: +lat, lon: +lon }; });
+  squares = spread;
+  const [name, cc, region, lat, lon] = (await towns).split('\n').map(l => l.split('\t'));
+  places = name.map((name, k) => ({ name, cc: cc[k], region: region[k], lat: +lat[k], lon: +lon[k] }));
+}
+/* Only the map needs these, so they come after the answer. Nothing is drawn before them */
+let mapReady = null;
+async function readMap() {
+  const [outline, high] = await Promise.all([text('map.json').then(JSON.parse), load('terrain.bin')]);
+  land = outline.land.flatMap(whole).map(shape); borders = outline.borders.map(shape); terrain = high;
 }
 
 async function start() {
@@ -1562,7 +1582,9 @@ async function start() {
   const lang = navigator.language || '';
   units = store.get('units') || (/-US$/.test(lang) ? 'us' : /-GB$/.test(lang) ? 'mi' : 'km');
   $('units').value = units;
-  const falling = load('falling.bin').catch(e => console.warn('falling:', e));
+  const falling = getFall().catch(e => { console.warn('falling:', e); return null; });
+  let fix = null;
+  asked?.then(c => { fix = c; });
   try {
     await readData();
   } catch (e) {
@@ -1578,6 +1600,8 @@ async function start() {
   document.fonts?.ready.then(fit);
   days = meta.days.map((d, i) => i).filter(i => meta.days[i] >= localToday());
 
+  mapReady = readMap();
+  mapReady.catch(e => console.error('map:', e));
   map = L.map('map', { minZoom: 2, maxZoom: 10, attributionControl: false, zoomControl: false, maxBounds: [[-85, -540], [85, 540]], worldCopyJump: true }).setView([54, -2], 5);
   L.control.zoom({ position: 'topright' }).addTo(map);
   tiles = new SnowTiles({ minZoom: 2, maxZoom: 10 }).addTo(map);
@@ -1591,14 +1615,14 @@ async function start() {
   };
   map.on('popupopen popupclose move moveend', clear);
   // opens on the snow falling now, or on the ground if that can't be had soon. A page about a place links to its snow on the ground
-  const useFall = f => { fall3 = f ? pickFall(f) : null; fallTried = true; };
-  await Promise.race([falling.then(useFall), new Promise(r => setTimeout(r, 3000))]);
+  const useFall = f => { fall3 = f; fallTried = true; };
+  await Promise.race([falling.then(useFall), new Promise(r => setTimeout(r, 1500))]);
   if (fall3 && !linked) view = -2;
-  firstPlace();
+  if (fix) goTo(fix); else firstPlace();             // already found: no other place first
   if (!days.length) $('note').textContent = expired();
-  if (asked) useAnswer(asked);
+  if (asked && !fix) useAnswer(asked);
 
-  load('relief.bin').then(q => { relief = unroll(q, 3600); tiles.redraw(); }).catch(e => console.warn('hills:', e));
+  mapReady.then(() => load('relief.bin')).then(q => { relief = unroll(q, 3600); tiles.redraw(); }).catch(e => console.warn('hills:', e));
   isDark.addEventListener('change', () => { tiles.redraw(); render(); });
   if (!fallTried) falling.then(() => { if (fall3) tiles.redraw(); render(); });
   Promise.all([load('ratings.bin'), load('ground.bin')]).then(([r, g]) => {

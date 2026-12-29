@@ -3,6 +3,8 @@
 import gzip, io, json, urllib.request, zipfile
 from pathlib import Path
 
+import pack_names
+
 OUT = Path(__file__).resolve().parent.parent / "data"
 GEO = "https://download.geonames.org/export/dump/"
 get = lambda u: urllib.request.urlopen(u, timeout=60).read()
@@ -114,6 +116,7 @@ def airports():
 
 if __name__ == "__main__":
     places()
+    pack_names.main()
     outlines()
     countries()
     airports()

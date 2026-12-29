@@ -26,6 +26,9 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Distance to snow","url":"https://snowbyme.neonpyro.co.uk/"}</script>
 <link rel="preload" href="vendor/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css?v=20">
+<script>/* the files the first answer needs, asked for now; app.js picks them up */
+var early = {};
+for (const n of ['meta.json', 'snow.bin', 'tops.bin', 'summits.bin', 'towns.bin', 'seen.bin', 'countries.bin', 'detail.txt']) (early[n] = fetch('data/' + n, { cache: 'no-cache' })).catch(() => {});</script>
 </head>
 <body>
 <main>
@@ -177,6 +180,6 @@
   </section>
 </main>
 <script src="vendor/leaflet.js"></script>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

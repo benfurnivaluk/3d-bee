@@ -527,12 +527,13 @@ def main():
             "members": len(members), "harmonie": sharp and {"run": sharp.newest.isoformat(), "until": sharp.last.isoformat()}, "rows": ROWS, "cols": NX, "step": 0.25, "north": 90, "west": -180}
     (OUT / "air").mkdir(parents=True, exist_ok=True)
     (OUT / "lying").mkdir(exist_ok=True)
+    (OUT / "falling").mkdir(exist_ok=True)
     blobs = {"snow.bin": gzip.compress(np.stack(first).tobytes(), 9, mtime=0),
              "amounts.bin": gzip.compress(np.stack(extra["mid"] + extra["high"]).tobytes(), 9, mtime=0),
              "tops.bin": gzip.compress(np.concatenate(peaks).tobytes(), 9, mtime=0),
              "ratings.bin": gzip.compress(np.concatenate(snow_kind).tobytes(), 9, mtime=0),
              "ground.bin": gzip.compress(ground_kind.tobytes(), 9, mtime=0),
-             "falling.bin": gzip.compress(soon.tobytes(), 9, mtime=0),
+             **{f"falling/now{k}.bin": gzip.compress(s.tobytes(), 9, mtime=0) for k, s in enumerate(soon.reshape(len(SOON), -1))},
              "hours.bin": gzip.compress(ground_hours.tobytes() + hours[:, 2 * at.peaks:3 * at.peaks].tobytes(), 9, mtime=0),
              **air, **{f"lying/day{k}.bin": lying_file(d) for k, d in enumerate(lying_ahead)},
              "seen.bin": gzip.compress(np.packbits(seen).tobytes(), 9, mtime=0),

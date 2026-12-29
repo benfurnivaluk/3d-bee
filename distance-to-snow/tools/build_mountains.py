@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import rasterio
 
+import pack_names
 from update_snow import NX, ROWS, ground_fields
 
 OUT = Path(__file__).resolve().parent.parent / "data"
@@ -83,6 +84,7 @@ def main(folder):
                      zip(r * NX + c, lat, lon, high, ground[r, c], names))
     (OUT / "peaks.bin").write_bytes(gzip.compress(text.encode(), 9, mtime=0))
     print(sum(map(bool, names)), "named")
+    pack_names.main()
     for f in ("peaks.bin", "terrain.bin"):
         print(f, (OUT / f).stat().st_size // 1024, "KB")
 

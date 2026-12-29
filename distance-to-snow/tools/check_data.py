@@ -16,7 +16,7 @@ for name, want in {"snow.bin": size * (2 + days), "amounts.bin": size * 2 * days
                    "ratings.bin": peaks * 3 * (4 + days), "ground.bin": size * (3 + days),
                    "hours.bin": (size + peaks) * days,
                    **{f"lying/day{k}.bin": (size + 2 * peaks) * 2 for k in range(days)},
-                   "falling.bin": (size + peaks) * meta["falling"],
+                   **{f"falling/now{k}.bin": size + peaks for k in range(meta["falling"])},
                    **{f"air/now{k}.bin": size for k in range(meta["falling"])}, **{f"air/day{k}.bin": size * 2 for k in range(days)}}.items():
     got = len(read(name))
     if got != want:
