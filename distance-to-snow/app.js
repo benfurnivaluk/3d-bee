@@ -1126,9 +1126,16 @@ function render(refit) {
   $('abroadhead').textContent = `Outside ${homeland ? theLand(homeland) : 'your country'}`;
   $('abroadnote').textContent = !foreign.length ? '' : `The nearest ${view === -2 ? 'falling snow by the forecast' : view < 0 ? 'lying snow' : 'likely snow ' + onDay(view)} in other countries${road ? ', by road' : ''}`;
 
-  $('dayhead').textContent = view < 0 ? '' : `The chance of new snow ${own !== null ? 'on' : 'in'} ${me.name}`;
+  $('dayhead').textContent = view < 0 ? '' : `New snow ${own !== null ? 'on' : 'in'} ${me.name}: the chance, and how deep`;
   // surer days are set heavier
-  const tab = (v, name, value, p) => `<button type="button" data-v="${v}" aria-pressed="${v === view}">${name}<b style="font-weight:${250 + Math.round(p * 6.5)}; font-stretch:78%">${value}</b></button>`;
+  // how much: the middle forecast to the amount only 1 in 10 beats, in whole cm or inches
+  const deep = d => {
+    if (own === null && (home === null || !amounts)) return '';
+    const [lo, hi] = (own !== null ? [topLayer(2, d, own), topLayer(3, d, own)] : [amount(0, d, home), amount(1, d, home)]).map(v => uncm(v) / (units === 'us' ? 2.54 : 1));
+    const a = Math.round(lo), b = Math.round(hi), unit = units === 'us' ? '\u00a0in' : '\u00a0cm';
+    return (hi < .1 ? '0' : hi < 1 ? '&lt;1' : a === b ? b : `${a}–${b}`) + unit;
+  };
+  const tab = (v, name, value, p) => `<button type="button" data-v="${v}" aria-pressed="${v === view}">${name}<b style="font-weight:${250 + Math.round(p * 6.5)}; font-stretch:78%">${value}</b><small>${deep(v)}</small></button>`;
   $('days').style.setProperty('--n', days.length);
   $('days').innerHTML = view < 0 ? '' : days.map(d => { const p = hereChance(d); return tab(d, dayName(d, 'short'), p === null ? '–' : pct(p).replace('<', '&lt;'), p || 0); }).join('');
 
