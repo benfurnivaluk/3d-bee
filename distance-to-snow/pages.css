@@ -21,8 +21,9 @@ p{margin:0 0 12px}
 .warn{margin:20px 0 0;padding:14px 16px;background:var(--bg);border-left:5px solid var(--accent);font-size:15px;line-height:1.45}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-bottom:10px}
 th{font-size:14px;font-weight:600;color:var(--soft)}
-th,td{text-align:right;padding:8px 0;border-bottom:1px solid var(--line)}
-th:first-child,td:first-child{text-align:left}
+th,td{text-align:right;padding:8px 0 8px 10px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td{white-space:nowrap}
 td:nth-child(2){font-weight:750}
 ol,.all{list-style:none;margin:0 0 10px;padding:0}
 ol{border-top:1px solid var(--line)}

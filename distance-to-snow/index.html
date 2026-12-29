@@ -19,7 +19,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2312343b'/%3E%3Cpath d='M16 5v22M6.5 10.5l19 11M25.5 10.5l-19 11' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <main>
@@ -37,9 +37,10 @@
 
     <div id="find">
       <input id="search" type="search" placeholder="Town or mountain" aria-label="Your town, city or mountain" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="matches" aria-autocomplete="list">
+      <button id="locate" type="button" aria-label="Use my location" title="Use my location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 2.5 2.5 10.6l8.3 2.6 2.6 8.3z"/></svg></button>
       <ul id="matches" role="listbox" hidden></ul>
     </div>
-    <div id="under"><button id="locate" type="button">Use my location</button><span id="note" role="status"></span></div>
+    <div id="under"><span id="note" role="status"></span></div>
 
     <div id="views" role="group" aria-label="Snow to show" hidden>
       <button type="button" data-v="ground">On the ground<b></b></button>
@@ -135,7 +136,7 @@
         <thead><tr><th>Day</th><th id="herehead" colspan="2"></th><th id="tophead" colspan="2"></th></tr></thead>
         <tbody id="week"></tbody>
       </table>
-      <p>Chance of at least <span id="onecm">1 cm</span> of new snow, then how much: the middle forecast, and the amount only 1 in 10 beats. The row of days in the forecast shows the same range. It is snow falling that day, not the total lying.</p>
+      <p>Chance of at least <span id="onecm">1 cm</span> of new snow, then how much: the middle forecast, and the amount only 1 in 10 beats. The row of days in the forecast shows the same range. It is snow falling that day, not the total lying. The hours are when at least 70% of it falls in a typical forecast, in steps of six hours, so they are a guide and not a timetable.</p>
       <h2>How snow is rated</h2>
       <p>Snow on the ground is rated out of 5 everywhere, and each mountain is rated at its foot, halfway up and at the top. Depth earns up to 2 points (10, 30 and 60 cm), new snow in the last three days up to 1.5 (5, 10 and 20 cm), and cold over the last two days up to 1.5 (never above 2, 0 or −3 °C). The total is rounded. Thin cover and wet snow can’t score above 2, or refrozen snow above 3.</p>
       <p>For the days ahead, the 50 forecasts each carry the snow forward and the middle result is rated at the end of the day. Wind, crowds and pistes aren’t included.</p>
@@ -167,7 +168,7 @@
   <div><button type="button" id="cookies-yes">Accept</button><button type="button" id="cookies-no">Decline</button></div>
 </section>
 <script src="vendor/leaflet.js"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 <script src="analytics.js?v=4"></script>
 </body>
 </html>

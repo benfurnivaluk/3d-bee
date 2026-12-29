@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+process.env.TZ = 'Europe/London';                  // the hours on every page are UK and Irish time
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'), OUT = join(ROOT, 'data/pages'), SITE = 'https://snowbyme.neonpyro.co.uk';
 
 const TOWNS = { GB: `London, Birmingham, Glasgow, Manchester, Sheffield, Leeds, Edinburgh, Liverpool, Bristol, Cardiff, Leicester, Bradford, Belfast, Coventry,
@@ -28,7 +29,7 @@ const app = new Function('document', 'matchMedia', 'L', 'localStorage', 'locatio
   return { async open() {
       await readData();
       days = meta.days.map((d, i) => i);
-      amounts = await load('amounts.bin'); ratings = await load('ratings.bin'); ground = await load('ground.bin');
+      amounts = await load('amounts.bin'); ratings = await load('ratings.bin'); ground = await load('ground.bin'); hours = await load('hours.bin');
       return { meta, places, peaks };
     },
     use(place, u) { me = place; units = u; view = -1; picked = null; },
@@ -41,7 +42,7 @@ const app = new Function('document', 'matchMedia', 'L', 'localStorage', 'locatio
           guess: best.top != null && peaks[best.top].sat === false, rate: scoreOf(best) },
         land: theLand(homeCountry()), near: shortList(atHome(all)).map(row), abroad: outside(all).map(row),
         lying: own !== null ? { yes: lyingOnTop(own), cm: topDepth(own), deep: roughly(topDepth(own)) } : null,
-        week: days.map(d => ({ day: meta.days[d], odds: own !== null ? topLayer(1, d, own) : home === null ? null : chance(d, home), deep: deepOn(d, own, home) })), pct, high: own !== null ? tall(peaks[own].high) : '' };
+        week: days.map(d => ({ day: meta.days[d], odds: own !== null ? topLayer(1, d, own) : home === null ? null : chance(d, home), deep: deepOn(d, own, home), when: hoursShort(d, own, home) })), pct, high: own !== null ? tall(peaks[own].high) : '' };
     } };`)(nothing, () => ({ matches: false }), nothing, nothing, { hash: '', pathname: '/', search: '' }, nothing, nothing, {}, files, () => {}, {}, 1280, 800, nothing, nothing);
 
 const { meta, places, peaks } = await app.open();
@@ -72,7 +73,7 @@ const page = (path, title, about, body) => `<!DOCTYPE html>
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icon.svg">
-<link rel="stylesheet" href="/pages.css?v=1">
+<link rel="stylesheet" href="/pages.css?v=2">
 </head>
 <body>
 <header><a href="/">${MARK}Distance to snow</a></header>
@@ -86,8 +87,8 @@ ${body}
 `;
 const warn = '<p class="warn"><strong>Snow can be dangerous.</strong> This shows where it is, not that it’s safe to travel. Follow local warnings. <a href="/#ready">Snow safety</a></p>';
 const list = (rows, abroad) => `<ol>${rows.map(r => `<li><b>${esc(r.far)}</b><span>${esc(abroad ? `${r.country}, ${r.name}` : r.name[0].toUpperCase() + r.name.slice(1))}<small>${esc([r.high, r.deep].filter(Boolean).join(', '))}</small></span></li>`).join('')}</ol>`;
-const week = a => `<table><thead><tr><th>Day</th><th>Chance</th><th>New snow</th></tr></thead><tbody>${a.week.map(w => `<tr><td>${day(w.day)}</td><td>${w.odds === null ? '–' : esc(a.pct(w.odds))}</td><td>${esc(w.deep || '–')}</td></tr>`).join('')}</tbody></table>
-<p class="small">The chance of at least 1 cm in the day, then how much: the middle forecast, to the amount only 1 in 10 beats.</p>`;
+const week = a => `<table><thead><tr><th>Day</th><th>Chance</th><th>New snow</th><th>When</th></tr></thead><tbody>${a.week.map(w => `<tr><td>${day(w.day)}</td><td>${w.odds === null ? '–' : esc(a.pct(w.odds))}</td><td>${esc(w.deep || '–')}</td><td>${esc(w.when || '–')}</td></tr>`).join('')}</tbody></table>
+<p class="small">The chance of at least 1 cm in the day, then how much: the middle forecast, to the amount only 1 in 10 beats. The hours, in UK and Irish time, are when most of it is likely to fall.</p>`;
 const likely = a => {
   const w = a.week.filter(w => w.odds >= 50), top = a.week.reduce((x, y) => y.odds > x.odds ? y : x);
   return w.length ? `New snow is likely on ${w.length === 1 ? day(w[0].day) : w.length === a.week.length ? 'every day this week' : `${w.slice(0, -1).map(x => day(x.day).split(' ')[0]).join(', ')} and ${day(w.at(-1).day).split(' ')[0]}`}.`.replace('on every', 'every')
@@ -117,7 +118,7 @@ ${warn}
 ${week(a)}
 ${a.near.length ? `<h2>${b.km ? 'Nearest lying snow' : 'More lying snow'} in ${esc(a.land)}</h2>\n${list(a.near)}\n<p class="small">Straight-line distances. Mountain depths are at the top.</p>` : ''}
 ${a.abroad.length ? `<section class="abroad"><h2>Outside ${esc(a.land)}</h2>\n${list(a.abroad, true)}</section>` : ''}`));
-  made.push({ path, name, cc }); check.push({ name, lat: p.lat, lon: p.lon, cc, big, site: b.site, week: a.week.map(w => a.pct(w.odds ?? 0) + ' ' + w.deep) });
+  made.push({ path, name, cc }); check.push({ name, lat: p.lat, lon: p.lon, cc, big, site: b.site, week: a.week.map(w => a.pct(w.odds ?? 0) + ' ' + w.deep + ' ' + w.when) });
 }
 for (const name of names(TOPS)) {
   // some names carry a second one, "Snowdon - Yr Wyddfa", and some hills share a name: the highest in Britain and Ireland
@@ -137,7 +138,7 @@ ${warn}
 <p>${esc(likely(a))}</p>
 ${week(a)}
 ${!s.yes && a.near.length ? `<h2>Nearest lying snow in ${esc(a.land)}</h2>\n${list(a.near)}\n<p class="small">Straight-line distances. Mountain depths are at the top.</p>` : ''}`));
-  made.push({ path, name, top: true }); check.push({ name, ...me, big: mood, week: a.week.map(w => a.pct(w.odds) + ' ' + w.deep) });
+  made.push({ path, name, top: true }); check.push({ name, ...me, big: mood, week: a.week.map(w => a.pct(w.odds) + ' ' + w.deep + ' ' + w.when) });
 }
 const links = f => `<ul class="all">${made.filter(f).sort((a, b) => a.name.localeCompare(b.name)).map(m => `<li><a href="${m.path}">${esc(m.name)}</a></li>`).join('')}</ul>`;
 writeFileSync(join(OUT, 'places.html'), page('/places', 'Snow near towns and on mountains in the UK and Ireland', 'How far the nearest lying snow is, and the week’s snow forecast, for towns and mountains in the UK and Ireland. Updated daily.', `<h1>Snow by place</h1>

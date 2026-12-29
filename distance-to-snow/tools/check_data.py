@@ -14,6 +14,7 @@ wrong = []
 
 for name, want in {"snow.bin": size * (2 + days), "amounts.bin": size * 2 * days, "tops.bin": peaks * (1 + 4 * days),
                    "ratings.bin": peaks * 3 * (4 + days), "ground.bin": size * (3 + days),
+                   "hours.bin": (size + peaks) * days,
                    "falling.bin": (size + peaks) * meta["falling"],
                    **{f"air/now{k}.bin": size for k in range(meta["falling"])}, **{f"air/day{k}.bin": size * 2 for k in range(days)}}.items():
     got = len(read(name))

@@ -17,7 +17,7 @@ const themed = () => PALETTES[document.documentElement.dataset.theme || (isDark.
 const FALLS = [.2, .5, 1, 2, 4];         // cm in three hours; the first counts as snowing
 const CHANCE = [10, 30, 50, 70, 90], DEEP = [1, 5, 15, 40, 100];
 
-let meta, snow, tops, ratings, ground, fall3 = null, onlySeen, terrain, relief = null, squares = '', seen, amounts, land = [], borders = [], places = [], peaks = [], peakAt;
+let meta, snow, tops, ratings, ground, fall3 = null, onlySeen, terrain, relief = null, squares = '', seen, amounts, hours = null, land = [], borders = [], places = [], peaks = [], peakAt;
 let days = [];                           // indexes of forecast days that are not over
 let me = null, view = -1;                // view: -2 = snowing now, -1 = lying now, otherwise a forecast day
 let units = 'km';
@@ -997,7 +997,7 @@ function render(refit) {
   const fresh = Date.now() - Date.parse(meta.ground) < 36 * 36e5;
   const hereChance = d => own !== null ? topLayer(1, d, own) : home === null ? null : chance(d, home);
   const depthAt = h => h.top == null ? onlySeen[h.i] ? 'depth unknown' : `${roughly(depth(h.i))} deep` : topDepth(h.top) >= LYING ? `${roughly(topDepth(h.top))} deep` : 'depth unknown';
-  const chanceAt = h => { const p = h.top == null ? chance(view, h.i) : topLayer(1, view, h.top); return `${/^(8|11$|18$)/.test(p) ? 'an' : 'a'} ${pct(p)} chance`; };
+  const chanceAt = h => { const p = h.top == null ? chance(view, h.i) : topLayer(1, view, h.top); return `${/^(8|11$|18$)/.test(p) ? 'an' : 'a'} ${pct(p)} chance${hoursSaid(view, h.top, h.i)}`; };
   const say = h => h.rep ? h.rep.what.toLowerCase() : view === -2 ? `about ${fallText(fallOf(h))}` : view < 0 ? depthAt(h) : chanceAt(h);
   const snowWord = view === -2 ? 'falling snow' : view < 0 ? 'lying snow' : 'likely snow ' + onDay(view);
   const put = (lead, big, unit, what) => { $('lead').textContent = lead; $('far').textContent = big; $('unit').textContent = unit; $('what').textContent = what.replace(/(\d) (m|ft|cm|in|km|miles)\b/g, '$1\u00a0$2'); };
@@ -1032,6 +1032,8 @@ function render(refit) {
     notes.push(`Roughly ${drive(road.secs)} by car in clear conditions${road.ferry ? ', including a ferry or car train' : ''}. Snow and closures can make it far longer, or impossible.`);
     if (road.top != null || road.walk > 10) notes.push(road.walk < 1 ? 'The road runs close to the top.' : `The road ends ${walked(road.walk)} short of the ${road.top != null ? 'top' : 'snow'}.`);
   }
+  // far from the visitor's own time zone, say whose time it is
+  if (view >= 0 && hours && Math.abs(me.lon / 15 + new Date().getTimezoneOffset() / 60) > 2.6) notes.push('Times are in your own time zone.');
   if (view === -1 && !fresh) notes.push(`Snow depths are from ${dateOf(meta.ground)}.`);
   if (shown?.rep) notes.push(`Reported by the airport at ${clock(shown.rep.time)}.`);
   else if (view === -2) notes.push(`Snowing now by the forecast for ${clock(fall3.from)} to ${clock(fall3.to)}.`);
@@ -1126,10 +1128,10 @@ function render(refit) {
   $('abroadhead').textContent = `Outside ${homeland ? theLand(homeland) : 'your country'}`;
   $('abroadnote').textContent = !foreign.length ? '' : `The nearest ${view === -2 ? 'falling snow by the forecast' : view < 0 ? 'lying snow' : 'likely snow ' + onDay(view)} in other countries${road ? ', by road' : ''}`;
 
-  $('dayhead').textContent = view < 0 ? '' : `New snow ${own !== null ? 'on' : 'in'} ${me.name}: the chance, and how deep`;
+  $('dayhead').textContent = view < 0 ? '' : `New snow ${own !== null ? 'on' : 'in'} ${me.name}: chance, depth${hours ? ' and time' : ''}`;
   // surer days are set heavier
   const deep = d => deepOn(d, own, home).replace('<', '&lt;');
-  const tab = (v, name, value, p) => `<button type="button" data-v="${v}" aria-pressed="${v === view}">${name}<b style="font-weight:${250 + Math.round(p * 6.5)}; font-stretch:78%">${value}</b><small>${deep(v)}</small></button>`;
+  const tab = (v, name, value, p) => `<button type="button" data-v="${v}" aria-pressed="${v === view}">${name}<b style="font-weight:${250 + Math.round(p * 6.5)}; font-stretch:78%">${value}</b><small>${deep(v)}</small>${hours ? `<small class="when">${hoursShort(v, own, home)}</small>` : ''}</button>`;
   $('days').style.setProperty('--n', days.length);
   $('days').innerHTML = view < 0 ? '' : days.map(d => { const p = hereChance(d); return tab(d, dayName(d, 'short'), p === null ? '–' : pct(p).replace('<', '&lt;'), p || 0); }).join('');
 
@@ -1170,6 +1172,36 @@ function render(refit) {
 }
 
 const expired = () => days.length ? '' : `This forecast ran out on ${dateOf(meta.days.at(-1))}. The snow map needs updating.`;
+/* When most of a day's new snow falls, as { from, to, all }: null if hardly any is expected. The data has six-hour steps */
+function hoursOn(d, top, i) {
+  const odds = top != null ? topLayer(1, d, top) : i == null ? 0 : chance(d, i);
+  const b = !hours || odds < 10 ? 0 : top != null ? hours[size() * meta.days.length + d * peaks.length + top] : hours[d * size() + i];
+  if (!b) return null;
+  const first = (b - 1) >> 2, many = ((b - 1) & 3) + 1, start = Date.parse(meta.days[d] + 'T00:00Z') + first * 216e5;
+  return { from: new Date(start), to: new Date(start + many * 216e5), all: many === 4 };
+}
+const oclock = t => ({ n: `${t.getHours() % 12 || 12}${t.getMinutes() ? ':' + pad(t.getMinutes()) : ''}`, half: t.getHours() < 12 ? 'am' : 'pm' });
+/* The day it starts, if in the visitor's own time that isn't the day it is listed under */
+const otherDay = (d, t) => { const own = t.toLocaleDateString('en-GB', { weekday: 'long' }), listed = new Date(meta.days[d] + 'T00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }); return own === listed ? '' : own; };
+/* "until 6am", "6am–6pm" or "from 6pm" for a table */
+function hoursShort(d, top, i) {
+  const h = hoursOn(d, top, i);
+  if (!h) return '';
+  if (h.all) return 'all\u00a0day';
+  const a = oclock(h.from), b = oclock(h.to), day = otherDay(d, h.from), word = o => o.n + o.half === '12pm' ? 'noon' : o.n + o.half;
+  if (!day && !h.from.getHours()) return `until\u00a0${word(b)}`;
+  if (!day && !h.to.getHours()) return `from\u00a0${word(a)}`;
+  return `${day && day.slice(0, 3) + ' '}${a.n}${a.half === b.half ? '' : a.half}–${b.n}${b.half}`;
+}
+/* ", mostly between midday and 6pm" for a sentence */
+function hoursSaid(d, top, i) {
+  const h = hoursOn(d, top, i), word = t => { const o = oclock(t), s = o.n + o.half; return s === '12am' ? 'midnight' : s === '12pm' ? 'midday' : s; };
+  if (!h) return '';
+  const day = otherDay(d, h.from);
+  if (!day && !h.all && !h.from.getHours()) return `, mostly before ${word(h.to)}`;
+  if (!day && !h.all && !h.to.getHours()) return `, mostly after ${word(h.from)}`;
+  return h.all ? ', on and off all day' : `, mostly between ${word(h.from)} and ${word(h.to)}${day && ` from ${day}`}`;
+}
 /* New snow on a day, in whole cm or inches: the middle forecast to the amount only 1 in 10 beats */
 function deepOn(d, own, home) {
   if (own === null && (home === null || !amounts)) return '';
@@ -1241,8 +1273,9 @@ function goTo(c) {
   setPlace({ lat: +c.latitude.toFixed(2), lon: +c.longitude.toFixed(2), name: near.startsWith('near ') ? near.slice(5) : 'Your location' });
 }
 $('locate').onclick = async () => {
-  $('note').textContent = 'Finding you…';
+  $('note').textContent = 'Finding you…'; $('locate').setAttribute('aria-busy', true);
   const c = await whereabouts();
+  $('locate').removeAttribute('aria-busy');
   if (c && places) goTo(c);
   else $('note').textContent = 'Your browser didn’t share a location. Search for a town, or click the map.';
 };
@@ -1380,6 +1413,7 @@ async function start() {
   }).catch(e => console.warn('ratings:', e));
   // live reports: asked for again every five minutes while the page is being looked at
   getReports().then(none => { if (!none) setInterval(() => { if (!document.hidden) getReports(); }, 3e5); });
+  load('hours.bin').then(h => { if (h.length === (size() + peaks.length) * meta.days.length) { hours = h; render(); } }).catch(e => console.warn('hours:', e));
   const extra = await load('amounts.bin').catch(() => null);
   if (extra && extra.length === size() * 2 * meta.days.length) { amounts = extra; render(); }
 }

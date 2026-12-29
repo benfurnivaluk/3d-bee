@@ -277,8 +277,29 @@ def satellite(now):
     sys.exit("No recent satellite snow cover.")
 
 
+def main_hours(parts):
+    """When in the day most of the snow falls, one byte per point: 0 for no snow, otherwise 1 + 4 * first quarter + quarters - 1.
+    `parts` is mm of water by forecast, quarter of the day and point. Forecasts with 1 cm or more count equally, so
+    that a few very snowy ones don't decide it; where none has that much, any with a dusting do. The answer is the shortest run of quarters with 70% of the snow."""
+    total = parts.sum(1)
+    counts = total >= 1
+    counts |= ~counts.any(0) & (total >= .05)
+    share = np.zeros(parts.shape[1:], "f4")
+    for m in range(len(parts)):
+        share += np.where(counts[m], parts[m] / np.maximum(total[m], 1e-6), 0)
+    share /= np.maximum(counts.sum(0), 1)
+    best = np.zeros(share.shape[1], "u1")
+    for many in (1, 2, 3, 4):
+        runs = np.stack([share[q:q + many].sum(0) for q in range(5 - many)])
+        first = runs.argmax(0)
+        fits = (best == 0) & (runs.max(0) >= .7 - 1e-4)
+        best[fits] = (1 + 4 * first + many - 1)[fits]
+    return best
+
+
 def tops_forecast(pool, run, at, members, daily, water, recent):
-    """New snow (cm) per day, member and height (halfway, top), and the rating byte per day and point."""
+    """New snow (cm) per day, member and height (halfway, top), the rating byte per day and point,
+    and when the snow falls per day and point (see main_hours)."""
     def one(job):
         step, n = job
         b = base(run, step, "enfo", "ef")
@@ -295,12 +316,13 @@ def tops_forecast(pool, run, at, members, daily, water, recent):
     out = np.zeros((DAYS, many, 2, at.peaks), "f4")
     water = np.repeat(water[None], many, axis=0)                     # every run carries its own snow forward
     recent = [tuple(np.broadcast_to(x, water.shape) for x in r) for r in recent]
-    ratings, old = [], None
+    ratings, hours, old = [], [], None
     for step in steps:
         new = list(pool.map(one, [(step, n) for n in members]))
         if old:
             if step % 24 == 6:
                 snowed, warm, mean = np.zeros_like(water), np.full_like(water, -99), np.zeros_like(water)
+                parts = np.zeros((many, 4, water.shape[1]), "f4")
 
             def carry(m):
                 a, b = old[m], new[m]
@@ -308,17 +330,19 @@ def tops_forecast(pool, run, at, members, daily, water, recent):
                 temp = (a["2t"] + b["2t"]) / 2 - 273.15 - at.drop
                 water[m], fell = pack(water[m], fall, temp)
                 snowed[m] += fell
+                parts[m, step // 6 % 4 - 1] = fell
                 np.maximum(warm[m], temp, out=warm[m])
                 mean[m] += temp / 4
             list(pool.map(carry, range(many)))
             if step % 24 == 0:
                 out[step // 24 - 1] = snowed[:, at.peaks:3 * at.peaks].reshape(many, 2, -1)
+                hours.append(main_hours(parts))
                 recent = recent[1:] + [(snowed, warm, mean)]
                 # the middle run decides
                 ratings.append(rate(*(np.partition(x, many // 2, axis=0)[many // 2] for x in judge(water, recent))))
         old = new
     # never less snow up high than the model already gives the ground below
-    return np.maximum(out * SNOW_RATIO / 10, daily[:, :, None]), np.stack(ratings)
+    return np.maximum(out * SNOW_RATIO / 10, daily[:, :, None]), np.stack(ratings), np.stack(hours)
 
 
 def log8(cm):
@@ -385,7 +409,7 @@ def main():
         at = Points(cell, rise, land)
         lying = np.minimum(g["sd"].ravel()[at.ground] * 1000, 60000)
         water, recent, (kept_day, kept) = season(pool, at, run, lying)
-        tops, ahead = tops_forecast(pool, run, at, members, np.stack(daily), water, recent)
+        tops, ahead, hours = tops_forecast(pool, run, at, members, np.stack(daily), water, recent)
         print("summit forecast done", flush=True)
         seen, seen_day = seen_job.result()
 
@@ -401,6 +425,9 @@ def main():
     # the same for the ground, less the depth that snow.bin already has, as whole grids
     ground_kind = np.zeros((3 + DAYS, ROWS * NX), "u1")
     ground_kind[:, at.ground] = np.vstack([log8(now_snow[1][at.low])[None], cold[None, at.low], marks[:, at.low]])
+    # when each day's snow falls, on the ground and then on the tops
+    ground_hours = np.zeros((DAYS, ROWS * NX), "u1")
+    ground_hours[:, at.ground] = hours[:, at.low]
     peaks = [log8(now_snow[0][2 * at.peaks:3 * at.peaks])[None],
              pc((tops[:, :, 0] >= 1).mean(1)), pc((tops[:, :, 1] >= 1).mean(1)),
              log8(ranked[:, len(members) // 2]), log8(ranked[:, int(len(members) * .9)])]
@@ -415,6 +442,7 @@ def main():
              "ratings.bin": gzip.compress(np.concatenate(snow_kind).tobytes(), 9, mtime=0),
              "ground.bin": gzip.compress(ground_kind.tobytes(), 9, mtime=0),
              "falling.bin": gzip.compress(soon.tobytes(), 9, mtime=0),
+             "hours.bin": gzip.compress(ground_hours.tobytes() + hours[:, 2 * at.peaks:3 * at.peaks].tobytes(), 9, mtime=0),
              **air,
              "seen.bin": gzip.compress(np.packbits(seen).tobytes(), 9, mtime=0),
              "meta.json": json.dumps(meta, indent=1).encode()}
