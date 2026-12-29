@@ -297,9 +297,10 @@ def main_hours(parts):
     return best
 
 
-def tops_forecast(pool, run, at, members, daily, water, recent):
+def tops_forecast(pool, run, at, members, daily, water, recent, depth):
     """New snow (cm) per day, member and height (halfway, top), the rating byte per day and point,
-    and when the snow falls per day and point (see main_hours)."""
+    when the snow falls per day and point (see main_hours), and the depth (cm) lying at the end of each day,
+    in the middle run: first starting from `depth`, the snow lying now, then as if the ground were bare now."""
     def one(job):
         step, n = job
         b = base(run, step, "enfo", "ef")
@@ -316,6 +317,11 @@ def tops_forecast(pool, run, at, members, daily, water, recent):
     out = np.zeros((DAYS, many, 2, at.peaks), "f4")
     water = np.repeat(water[None], many, axis=0)                     # every run carries its own snow forward
     recent = [tuple(np.broadcast_to(x, water.shape) for x in r) for r in recent]
+    # the same again from bare ground. What the first has beyond this is what is left of today's snow
+    fresh, fell_since = np.zeros_like(water), []
+    thick = np.where(water[0] > 0, depth / np.maximum(water[0], 1e-6), 0)     # cm per mm of water in today's snow
+    middle = lambda x: np.partition(x, many // 2, axis=0)[many // 2]
+    lying = []
     ratings, hours, old = [], [], None
     for step in steps:
         new = list(pool.map(one, [(step, n) for n in members]))
@@ -329,6 +335,7 @@ def tops_forecast(pool, run, at, members, daily, water, recent):
                 fall = np.maximum(b["tp"] - a.get("tp", 0), 0) * 1000
                 temp = (a["2t"] + b["2t"]) / 2 - 273.15 - at.drop
                 water[m], fell = pack(water[m], fall, temp)
+                fresh[m], _ = pack(fresh[m], fall, temp)
                 snowed[m] += fell
                 parts[m, step // 6 % 4 - 1] = fell
                 np.maximum(warm[m], temp, out=warm[m])
@@ -339,10 +346,15 @@ def tops_forecast(pool, run, at, members, daily, water, recent):
                 hours.append(main_hours(parts))
                 recent = recent[1:] + [(snowed, warm, mean)]
                 # the middle run decides
-                ratings.append(rate(*(np.partition(x, many // 2, axis=0)[many // 2] for x in judge(water, recent))))
+                ratings.append(rate(*(middle(x) for x in judge(water, recent))))
+                fell_since = (fell_since + [snowed])[-HISTORY:]
+                newest = np.minimum(sum(fell_since), fresh)
+                bare = (fresh - newest) / 3 + newest * .7                     # as in judge
+                packed = 1 / 3 + (thick - 1 / 3) * np.where(thick > 1 / 3, .8 ** (step // 24), 1)   # loose snow settles
+                lying.append(np.stack([middle(bare + (water - fresh) * packed), middle(bare)]))
         old = new
     # never less snow up high than the model already gives the ground below
-    return np.maximum(out * SNOW_RATIO / 10, daily[:, :, None]), np.stack(ratings), np.stack(hours)
+    return np.maximum(out * SNOW_RATIO / 10, daily[:, :, None]), np.stack(ratings), np.stack(hours), np.stack(lying)
 
 
 def log8(cm):
@@ -409,15 +421,15 @@ def main():
         at = Points(cell, rise, land)
         lying = np.minimum(g["sd"].ravel()[at.ground] * 1000, 60000)
         water, recent, (kept_day, kept) = season(pool, at, run, lying)
-        tops, ahead, hours = tops_forecast(pool, run, at, members, np.stack(daily), water, recent)
+        now_snow = judge(water, recent)
+        # on the ground, go by the measured depth
+        now_snow = (np.concatenate([now_snow[0][at.high], depth.ravel()[at.ground]]), *now_snow[1:])
+        tops, ahead, hours, lying_ahead = tops_forecast(pool, run, at, members, np.stack(daily), water, recent, now_snow[0])
         print("summit forecast done", flush=True)
         seen, seen_day = seen_job.result()
 
     ranked = np.sort(tops[:, :, 1], axis=1)
     pc = lambda x: np.rint(x * 100).astype("u1")
-    now_snow = judge(water, recent)
-    # on the ground, go by the measured depth
-    now_snow = (np.concatenate([now_snow[0][at.high], depth.ravel()[at.ground]]), *now_snow[1:])
     cold = np.clip(np.rint(now_snow[4]) + 100, 0, 255).astype("u1")
     marks = np.vstack([rate(*now_snow)[None], ahead])                # now, then each day ahead
     # foot, halfway and top: depth, new snow, temperature (+100), rating now, rating for each day ahead
@@ -428,6 +440,12 @@ def main():
     # when each day's snow falls, on the ground and then on the tops
     ground_hours = np.zeros((DAYS, ROWS * NX), "u1")
     ground_hours[:, at.ground] = hours[:, at.low]
+    # snow lying at the end of each day, a file a day: the ground, halfway up and the tops, from today's snow and then from bare ground
+    def lying_file(day):
+        grid = np.zeros((2, ROWS * NX), "u1")
+        grid[:, at.ground] = log8(day[:, at.low])
+        both = [np.concatenate([spread(g.reshape(ROWS, NX), land).ravel(), log8(d[at.peaks:3 * at.peaks])]) for g, d in zip(grid, day)]
+        return gzip.compress(np.concatenate(both).tobytes(), 9, mtime=0)
     peaks = [log8(now_snow[0][2 * at.peaks:3 * at.peaks])[None],
              pc((tops[:, :, 0] >= 1).mean(1)), pc((tops[:, :, 1] >= 1).mean(1)),
              log8(ranked[:, len(members) // 2]), log8(ranked[:, int(len(members) * .9)])]
@@ -436,6 +454,7 @@ def main():
             "days": [(run + timedelta(d)).strftime("%Y-%m-%d") for d in range(DAYS)],
             "members": len(members), "rows": ROWS, "cols": NX, "step": 0.25, "north": 90, "west": -180}
     (OUT / "air").mkdir(parents=True, exist_ok=True)
+    (OUT / "lying").mkdir(exist_ok=True)
     blobs = {"snow.bin": gzip.compress(np.stack(first).tobytes(), 9, mtime=0),
              "amounts.bin": gzip.compress(np.stack(extra["mid"] + extra["high"]).tobytes(), 9, mtime=0),
              "tops.bin": gzip.compress(np.concatenate(peaks).tobytes(), 9, mtime=0),
@@ -443,7 +462,7 @@ def main():
              "ground.bin": gzip.compress(ground_kind.tobytes(), 9, mtime=0),
              "falling.bin": gzip.compress(soon.tobytes(), 9, mtime=0),
              "hours.bin": gzip.compress(ground_hours.tobytes() + hours[:, 2 * at.peaks:3 * at.peaks].tobytes(), 9, mtime=0),
-             **air,
+             **air, **{f"lying/day{k}.bin": lying_file(d) for k, d in enumerate(lying_ahead)},
              "seen.bin": gzip.compress(np.packbits(seen).tobytes(), 9, mtime=0),
              "meta.json": json.dumps(meta, indent=1).encode()}
     for name, body in blobs.items():

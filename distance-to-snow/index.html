@@ -19,7 +19,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2312343b'/%3E%3Cpath d='M16 5v22M6.5 10.5l19 11M25.5 10.5l-19 11' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <main>
@@ -80,6 +80,8 @@
     <ol id="reports" class="spots"></ol>
     <p id="noreport" hidden></p>
     <aside id="advert" aria-label="Advertisement" hidden><p>Advertisement</p></aside>
+   </div>
+
     <section id="outside" hidden>
       <h2 id="abroadhead"></h2>
       <p id="abroadnote"></p>
@@ -87,7 +89,6 @@
       <h3 id="abroadreporthead" hidden>Reported by airports</h3>
       <ol id="abroadreports" class="spots"></ol>
     </section>
-   </div>
 
     <section id="ready" tabindex="-1">
       <h2>Snow safety</h2>
@@ -149,7 +150,7 @@
       <p>“Snowing now” is ECMWF’s newest single forecast for the current three hours, counting anywhere due at least 0.2 cm. It is a forecast, not a radar or a weather station, so light showers can be missed or misplaced.</p>
       <p>“Reported by an airport” is a real observation: a person or a sensor at an airport says snow is falling. Reports are collected every few minutes and dropped after 90. Few airports are in the mountains, so most mountain snow is only in the forecast.</p>
       <p>Snow on the ground, away from summits, is the weather centre’s measured average for each square. In flat country, squares where the satellite sees snow but the average shows none are added, with the depth unknown.</p>
-      <p>Tap the map for the snow, its height and the temperature at any spot. The forecast’s 25 km squares are spread over hills measured every 2 km, so the picture is sharper than the forecast behind it: treat it as an estimate. The map’s colours are for the highest ground around each spot, so a valley inside a white area can be bare: tap it to see.</p>
+      <p>Tap the map for the snow, its height and the temperature at any spot. On a forecast day, “Lying” is the snow expected on the ground at the end of that day: what is there now, less melting, plus new snow, in the middle one of the 50 forecasts. The forecast’s 25 km squares are spread over hills measured every 2 km, so the picture is sharper than the forecast behind it: treat it as an estimate. The map’s colours are for the highest ground around each spot, so a valley inside a white area can be bare: tap it to see.</p>
       <p>Temperatures are the forecast’s, 2 m above the ground, for the current three hours or the low and high of the day. They are cooled by 6.5 °C for every 1,000 m of extra height. On still, clear nights valleys can be much colder than this suggests.</p>
       <p>Lower hills between a summit and its valley can hold snow too, so the nearest snow may be a little closer than shown. </p>
       <p>Distances are straight lines. Your location stays in this browser. The Google Maps link sends it to Google, rounded to about 1 km, only if you open it. Routes there may not allow for snow or winter road closures. Don’t use this page for avalanche or mountain safety decisions.</p>
@@ -169,7 +170,7 @@
   <div><button type="button" id="cookies-yes">Accept</button><button type="button" id="cookies-no">Decline</button></div>
 </section>
 <script src="vendor/leaflet.js"></script>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 <script src="analytics.js?v=4"></script>
 </body>
 </html>

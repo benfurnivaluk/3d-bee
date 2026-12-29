@@ -15,6 +15,7 @@ wrong = []
 for name, want in {"snow.bin": size * (2 + days), "amounts.bin": size * 2 * days, "tops.bin": peaks * (1 + 4 * days),
                    "ratings.bin": peaks * 3 * (4 + days), "ground.bin": size * (3 + days),
                    "hours.bin": (size + peaks) * days,
+                   **{f"lying/day{k}.bin": (size + 2 * peaks) * 2 for k in range(days)},
                    "falling.bin": (size + peaks) * meta["falling"],
                    **{f"air/now{k}.bin": size for k in range(meta["falling"])}, **{f"air/day{k}.bin": size * 2 for k in range(days)}}.items():
     got = len(read(name))
@@ -32,6 +33,10 @@ if not wrong:
         wrong.append(f"{lying:.0%} of land has lying snow")
     if chance.max() > 100 or not .0005 < (chance >= 50).mean() < .6:
         wrong.append("the chances of snow look wrong")
+    # the end of the first day should still look much like now, and bare ground can't end up with more than snowy ground
+    ahead = read("lying/day0.bin").reshape(2, -1)
+    if abs((ahead[0][:size][land] >= 20).mean() - lying) > .1 or (ahead[1] > ahead[0].astype(int) + 1).any():
+        wrong.append("the snow lying in the days ahead looks wrong")
     air = np.concatenate([read(f"air/now{k}.bin") for k in range(meta["falling"])] + [read(f"air/day{k}.bin") for k in range(days)])
     air = np.cumsum(air.reshape(-1, meta["cols"]), 1, dtype="u1").reshape(-1, size)[:, land].astype(int) - 100
     if air.min() < -85 or air.max() > 58 or not -5 < np.median(air) < 25:
