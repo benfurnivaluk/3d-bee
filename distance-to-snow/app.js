@@ -7,8 +7,8 @@ const UNSEEN = 20;                       // cm a top needs when the satellite se
 const SOUTH = 5;                         // cm a top needs where there is no satellite map
 /* Map colours, the same rock, ice and ink as the panel: bare ground, then five steps of snow */
 const PALETTES = {
-  light: { bare: [101, 146, 172], tones: [[137, 174, 195], [171, 199, 214], [205, 222, 231], [233, 242, 247], [255, 255, 255]], shade: [12, 42, 59], coast: '#0c2a3b', border: 'rgba(12,42,59,.5)', river: 'rgba(28,88,122,.6)' },
-  dark: { bare: [43, 79, 99], tones: [[79, 115, 135], [117, 149, 167], [160, 187, 202], [208, 225, 234], [255, 255, 255]], shade: [4, 18, 28], coast: '#04121c', border: 'rgba(4,18,28,.6)', river: 'rgba(11,40,58,.7)' }
+  light: { bare: [101, 146, 172], tones: [[160, 194, 211], [188, 212, 225], [214, 229, 237], [236, 244, 249], [255, 255, 255]], shade: [12, 42, 59], coast: '#0c2a3b', border: 'rgba(12,42,59,.5)', river: 'rgba(28,88,122,.6)' },
+  dark: { bare: [43, 79, 99], tones: [[98, 138, 160], [132, 167, 186], [168, 196, 210], [212, 228, 237], [255, 255, 255]], shade: [4, 18, 28], coast: '#04121c', border: 'rgba(4,18,28,.6)', river: 'rgba(11,40,58,.7)' }
 };
 const isDark = matchMedia('(prefers-color-scheme: dark)');
 const palette = () => PALETTES[document.documentElement.dataset.theme || (isDark.matches ? 'dark' : 'light')] || PALETTES.light;
@@ -574,16 +574,6 @@ function valueAt(lat, lon, h, v, guess) {           // guess: leave out the sate
   return s >= .5 ? { val: Math.max(val, logByte(DEEP[0])), seen: true } : { val: val < logByte(UNSEEN) ? 0 : val, seen: false };
 }
 
-/* What the current view says about a summit, as a stored value: 0 if it doesn't count */
-const topValue = p => view === -2 ? fall3.tops[p] : view < 0 ? (lyingOnTop(p) ? Math.max(tops[p], logByte(LYING)) : 0) : topLayer(1, view, p);
-
-/* Is there snow on this summit but not on the ground around it? */
-function onlyOnTop(p, sq) {
-  const limit = view === -1 ? logByte(LYING) : view === -2 ? FALLS[0] * 50 : LIKELY;
-  return topValue(p.id) >= limit && valueAt(p.lat, p.lon, groundHeight(sq, p.lat, p.lon) ?? 0, view).val < limit;
-}
-const squareName = p => `${Math.floor((90 - p.lat) / 10)}_${Math.floor((p.lon + 180) / 10)}`;
-
 function paint(canvas, z, tx, ty, px, near) {
   const g = canvas.getContext('2d'), n = 2 ** z, x0 = ((tx % n) + n) % n / n, y0 = ty / n, w = 1 / n, pal = palette();
   const trace = (list, isLine) => {
@@ -640,8 +630,14 @@ function paint(canvas, z, tx, ty, px, near) {
       const gx = (x0 + (x / side + half) * w) * 360 * per - .5 - leftCol, gc = Math.floor(gx), gu = gx - gc, gk = gr * wide2 + gc;
       const soft = () => { let t = 0; const b = [bend(gu), bend(gv)]; for (let j = 0; j < 4; j++) { const k = Math.max(0, Math.min(tall2 - 1, gr + j - 1)) * wide2; for (let i = 0; i < 4; i++) t += b[1][j] * b[0][i] * light[k + Math.max(0, Math.min(wide2 - 1, gc + i - 1))]; } return t; };
       const mix = q => (q[gk] * (1 - gu) + q[gk + 1] * gu) * (1 - gv) + (q[gk + wide2] * (1 - gu) + q[gk + wide2 + 1] * gu) * gv;
-      // from further out, the highest ground in each square, so that small snowy tops still show
-      const h = near ? mix(hs) : 35 * ((terrain[ha] * (1 - hu) + terrain[hb] * hu) * (1 - hv) + (terrain[ha + 3600] * (1 - hu) + terrain[hb + 3600] * hu) * hv);
+      // coloured for the highest ground in each square, or snow on the tops would be too small to see.
+      // Close up, the ground is raised by what the 2 km heights miss, so the shape still follows the hills
+      const max = 35 * ((terrain[ha] * (1 - hu) + terrain[hb] * hu) * (1 - hv) + (terrain[ha + 3600] * (1 - hu) + terrain[hb + 3600] * hu) * hv);
+      let h = max;
+      if (near) {
+        const mean = !relief ? max : (METRES[relief[ha]] * (1 - hu) + METRES[relief[hb]] * hu) * (1 - hv) + (METRES[relief[ha + 3600]] * (1 - hu) + METRES[relief[hb + 3600]] * hu) * hv;
+        h = mix(hs) + max - mean;
+      }
       const a = r * cols, b = a + cols;
       let val = (at(a + c, h) * (1 - u) + at(a + c1, h) * u) * (1 - v) + (at(b + c, h) * (1 - u) + at(b + c1, h) * u) * v;
       if (view === -1 && sat) {
@@ -671,18 +667,6 @@ function paint(canvas, z, tx, ty, px, near) {
     g.globalCompositeOperation = 'source-over'; g.lineWidth *= .7; trace(lakes); g.strokeStyle = pal.coast; g.stroke();
     g.lineWidth = px / 256; trace(some(1), true); g.stroke();
     trace(some(2), true); g.strokeStyle = pal.border; g.setLineDash([px / 50, px / 85]); g.stroke(); g.setLineDash([]);
-    // summits with snow where the ground around them has none: too small for the colours to show
-    const north = latOf(y0) + .1, south = latOf(y0 + w) - .1, s = px / 256, r = z < 8 ? 5 : 6.5;
-    for (const p of peaks) {
-      if (p.lat > north || p.lat < south) continue;
-      const [mx, my] = project([p.lat, p.lon]), x = (mx - x0) * n * 256, y = (my - y0) * n * 256;
-      if (x < -9 || x > 265 || y < -9 || y > 265) continue;
-      if (!onlyOnTop(p, near.get(squareName(p)))) continue;
-      const v = topValue(p.id);
-      let k = 4; while (k > 0 && v < cuts[k]) k--;
-      g.beginPath(); g.moveTo(x * s, (y - r) * s); g.lineTo((x + r) * s, (y + r * .7) * s); g.lineTo((x - r) * s, (y + r * .7) * s); g.closePath();
-      g.fillStyle = `rgb(${pal.tones[Math.max(3, k)]})`; g.fill(); g.lineWidth = 1.6 * s; g.strokeStyle = '#0c2a3b'; g.stroke();
-    }
     return;
   }
   trace(land, true); g.strokeStyle = pal.coast; g.stroke();
@@ -743,12 +727,12 @@ function drawTowns() {
   for (const p of [...inView, ...places, ...small]) {       // places are already biggest first
     if (shown >= max) break;
     if (!b.contains([p.lat, p.lon])) continue;
-    const q = map.latLngToContainerPoint([p.lat, p.lon]), label = p.high ? `${p.name} ${tall(p.high)}` : p.name, wide = label.length * 7.4 + 16;
-    const box = [q.x - 6, q.y - 12, q.x + wide, q.y + 12];
+    const q = map.latLngToContainerPoint([p.lat, p.lon]), label = p.high ? `${p.name} ${tall(p.high)}` : p.name, wide = label.length * 7.4 + (p.high ? 0 : 16);
+    const left = p.high ? wide / 2 : 6, box = [q.x - left, q.y - 12, q.x - left + wide + 6, q.y + 12];
     if (box[2] > s.x || taken.some(t => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
     taken.push(box); shown++; if (p.high) named.push(p);
     const text = document.createElement('span'); text.textContent = label;
-    L.marker([p.lat, p.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: p.high ? `town peak${onlyOnTop(p, opened.get(squareName(p))?.sq) ? ' capped' : ''}` : 'town', html: text, iconSize: [wide, 16], iconAnchor: [0, 7] }) }).addTo(towns);
+    L.marker([p.lat, p.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: p.high ? 'town peak' : 'town', html: text, iconSize: [wide, 16], iconAnchor: [p.high ? wide / 2 : 0, 7] }) }).addTo(towns);
   }
 }
 
@@ -791,7 +775,7 @@ let tapped = 0;
 async function popup(e) {
   const here = map.latLngToContainerPoint(e.latlng), mine = ++tapped;
   // close to a labelled summit means that summit
-  const q = named.map(p => ({ p, d: here.distanceTo(map.latLngToContainerPoint([p.lat, p.lon])) })).filter(x => x.d < 16).sort((a, b) => a.d - b.d)[0]?.p;
+  const q = named.map(p => ({ p, d: ((a, w) => Math.hypot(Math.max(0, Math.abs(here.x - a.x) - w), here.y - a.y))(map.latLngToContainerPoint([p.lat, p.lon]), p.name.length * 3.7) })).filter(x => x.d < 14).sort((a, b) => a.d - b.d)[0]?.p;
   const spot = q ? L.latLng(q.lat, q.lon) : e.latlng, { lat, lng } = q ? spot : e.latlng.wrap();
   const [sq] = await Promise.race([Promise.all([squareAt(lat, lng), airReady(view)]), new Promise(r => setTimeout(r, 4000, []))]);
   if (mine !== tapped) return;
@@ -1165,10 +1149,9 @@ function render(refit) {
 
   const cuts = view === -2 ? FALLS.map(c => units === 'us' ? (c / 2.54).toFixed(1) : c) : view < 0 ? DEEP.map(c => units === 'us' ? Math.max(1, Math.round(c / 2.54)) : c) : CHANCE;
   if (view === -1 && units === 'us') cuts[0] = '½';
-  $('legend').innerHTML = `${view === -2 ? `Snowing now, ${units === 'us' ? 'inches' : 'cm'} in 3 hours` : view < 0 ? `Snow lying, ${units === 'us' ? 'inches' : 'cm'}, tops included` : `Chance of snow ${onDay(view)}, tops included`}<div>${[['0', palette().bare], ...cuts.map((c, k) => [c, palette().tones[k]])].map(([t, c]) => `<span><i style="background:rgb(${c})"></i>${t}${view < 0 ? '' : '%'}</span>`).join('')}</div>${tops && peaks.length ? `<p><svg viewBox="0 0 20 16" class="cap"><path d="M10 2 18 14H2Z"/></svg>${view === -2 ? 'Snowing' : view < 0 ? 'Snow' : 'Likely'} only on the top</p>` : ''}${view < 0 && reports.length ? `<p>${FLAKE.replace('CLS', 'key')}Snow reported by an airport</p>` : ''}`;
+  $('legend').innerHTML = `${view === -2 ? `Snowing now, ${units === 'us' ? 'inches' : 'cm'} in 3 hours` : view < 0 ? `Snow lying, ${units === 'us' ? 'inches' : 'cm'}, tops included` : `Chance of snow ${onDay(view)}, tops included`}<div>${[['0', palette().bare], ...cuts.map((c, k) => [c, palette().tones[k]])].map(([t, c]) => `<span><i style="background:rgb(${c})"></i>${t}${view < 0 ? '' : '%'}</span>`).join('')}</div>${view < 0 && reports.length ? `<p>${FLAKE.replace('CLS', 'key')}Snow reported by an airport</p>` : ''}`;
 
   const box = drawRoute(road || hit, road);
-  for (const c of list) if (!same(c, shown)) L.circleMarker([c.lat, c.lon], { radius: 5, color: '#0c2a3b', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(route);
   if (refit) map.fitBounds(box, { paddingTopLeft: [56, 72], paddingBottomRight: [56, 104], maxZoom: 7, animate: fitted });
   fitted = true;
   drawTowns();
