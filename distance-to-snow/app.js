@@ -1289,7 +1289,7 @@ function render(refit) {
 
   const cuts = view === -2 ? FALLS.map(c => units === 'us' ? (c / 2.54).toFixed(1) : c) : view < 0 || depthDay() ? DEEP.map(c => units === 'us' ? Math.max(1, Math.round(c / 2.54)) : c) : CHANCE;
   if ((view === -1 || depthDay()) && units === 'us') cuts[0] = '½';
-  const kinds = view < 0 ? '' : `<div class="kind" role="group" aria-label="Colour the map by">${[['', 'Chance'], ['1', 'Depth']].map(([k, t]) => `<button type="button" data-k="${k}" aria-pressed="${!!k === byDepth}">${t}</button>`).join('')}</div>`;
+  const kinds = view < 0 ? '' : `<div class="kind" role="group" aria-label="Colour the map by">${[['', 'Chance'], ['1', 'Accumulation']].map(([k, t]) => `<button type="button" data-k="${k}" aria-pressed="${!!k === byDepth}">${t}</button>`).join('')}</div>`;
   $('legend').innerHTML = `${kinds}${depthDay() ? `Snow lying by ${dayName(view, 'long') === 'Today' ? 'tonight' : dayName(view, 'long') + ' night'}, ${units === 'us' ? 'inches' : 'cm'}` : view === -2 ? `Snowing now, ${units === 'us' ? 'inches' : 'cm'} in 3 hours` : view < 0 ? `Snow lying, ${units === 'us' ? 'inches' : 'cm'}, tops included` : `Chance of snow ${onDay(view)}, tops included`}<div>${[['0', palette().bare], ...cuts.map((c, k) => [c, palette().tones[k]])].map(([t, c]) => `<span><i style="background:rgb(${c})"></i>${t}${view < 0 || depthDay() ? '' : '%'}</span>`).join('')}</div>${view < 0 && reports.length ? `<p>${FLAKE.replace('CLS', 'key')}Snow reported by an airport</p>` : ''}`;
 
   const box = drawRoute(road || hit, road);
@@ -1550,6 +1550,12 @@ async function start() {
   towns = L.layerGroup().addTo(map); route = L.layerGroup().addTo(map); reportDots = L.layerGroup().addTo(map);
   map.on('moveend resize', drawTowns); map.on('click', popup);
   map.on('popupopen popupclose', e => $('mapwrap').classList.toggle('open', e.type === 'popupopen'));
+  // the key gives way to a card that needs its corner
+  const clear = () => {
+    const card = map._popup?.getElement()?.getBoundingClientRect(), key = $('legend').getBoundingClientRect();
+    $('legend').classList.toggle('under', $('mapwrap').classList.contains('open') && !!card && card.left < key.right && card.right > key.left && card.top < key.bottom && card.bottom > key.top);
+  };
+  map.on('popupopen popupclose move moveend', clear);
   firstPlace();
   if (!days.length) $('note').textContent = expired();
   if (asked) useAnswer(asked);
