@@ -80,7 +80,7 @@ const page = (path, title, about, body, name) => `<!DOCTYPE html>
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/touch.png">
-<link rel="stylesheet" href="/pages.css?v=4">${crumbs(path, name)}
+<link rel="stylesheet" href="/pages.css?v=5">${crumbs(path, name)}
 </head>
 <body>
 <header><a href="/">${MARK}Distance to snow</a></header>
@@ -89,11 +89,6 @@ ${body}
 </main>
 <footer><p>Updated ${updated}. Estimates from ECMWF and HARMONIE (DMI) forecasts and the US National Ice Center’s satellite snow map, so the real depth can differ.</p>
 <p><a href="/places">All places</a> <a href="/#ready">Snow safety</a> <a href="/#privacy">Privacy</a></p></footer>
-<section id="cookies" aria-label="Cookie choice" hidden>
-<p><span id="cookies-ask">Can we use Google Analytics cookies to count visits and see which parts get used? Your place is never sent. </span><a href="/#privacy">Privacy</a></p>
-<div><button type="button" id="cookies-yes">Accept</button><button type="button" id="cookies-no">Decline</button></div>
-</section>
-<script src="/analytics.js?v=6"></script>
 </body>
 </html>
 `;

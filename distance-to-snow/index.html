@@ -25,7 +25,7 @@
 <link rel="apple-touch-icon" href="touch.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Distance to snow","url":"https://snowbyme.neonpyro.co.uk/"}</script>
 <link rel="preload" href="vendor/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
 <main>
@@ -92,7 +92,6 @@
       <div id="hill"><svg id="peak" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><ol id="levels"></ol></div>
       <p id="line"></p>
     </section>
-    <aside id="advert" aria-label="Advertisement" hidden><p>Advertisement</p></aside>
    </div>
 
     <details id="outside" hidden>
@@ -165,11 +164,9 @@
     </details>
 
     <details id="privacy">
-      <summary><h2>Privacy and cookies</h2></summary>
-      <p>If you accept, Google Analytics counts visits and which parts of the page are used. It sets cookies that last up to two years, and Google can see your device type and rough region from your connection. The place you search for or share is never sent to it<span id="privacy-noads">, and nothing is used for ads</span>. If you decline, none of this is loaded.</p>
-      <p id="privacy-ads" hidden>If you accept, Google also shows one advert, which helps pay for the site. It isn’t based on your interests, but Google uses cookies to limit repeats, count views and stop fraud. We don’t choose the adverts, and they aren’t advice about travelling in snow.</p>
-      <p>Your place, units and cookie choice are remembered in this browser only. If you use the compass, it is read on your phone and not sent anywhere. <a href="https://policies.google.com/technologies/partner-sites">How Google uses this data</a></p>
-      <button type="button" id="cookies-change" hidden>Change cookie choice</button>
+      <summary><h2>Privacy</h2></summary>
+      <p>This site sets no cookies. Cloudflare, which hosts it, counts visits: the page opened, the site you came from, your country, device and browser. The place you search for or share isn’t included.</p>
+      <p>Your place and units are remembered in this browser only. If you use the compass, it is read on your phone and not sent anywhere.</p>
     </details>
   </section>
 
@@ -179,12 +176,7 @@
     <div id="legend"></div>
   </section>
 </main>
-<section id="cookies" aria-label="Cookie choice" hidden>
-  <p><span id="cookies-ask">Can we use Google Analytics cookies to count visits and see which parts get used? Your place is never sent. </span><a href="#privacy">Privacy</a></p>
-  <div><button type="button" id="cookies-yes">Accept</button><button type="button" id="cookies-no">Decline</button></div>
-</section>
 <script src="vendor/leaflet.js"></script>
-<script src="app.js?v=18"></script>
-<script src="analytics.js?v=6"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>

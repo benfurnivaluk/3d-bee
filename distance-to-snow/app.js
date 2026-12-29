@@ -1434,6 +1434,9 @@ async function useAnswer(asked) {
   if (me !== place) return;                        // they chose somewhere meanwhile
   if (c && document.activeElement !== $('search')) goTo(c); else $('note').textContent = note;
 }
+/* The site used to have Google Analytics: clear its cookies and the choice about them */
+for (const name of document.cookie.split('; ').map(c => c.split('=')[0]).filter(n => /^_ga(_|$)/.test(n))) document.cookie = `${name}=; Max-Age=0; path=/; domain=${location.hostname}`;
+try { localStorage.removeItem('snow-cookies'); } catch { /* private mode */ }
 /* A link to something folded away opens it first, also when it comes from another page */
 const unfold = (hash, behavior) => {
   const box = document.querySelector(hash); box.open = true;
