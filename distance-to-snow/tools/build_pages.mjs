@@ -36,8 +36,8 @@ const app = new Function('document', 'matchMedia', 'L', 'localStorage', 'locatio
     answer() {
       const all = snowy(), home = cellAt(me.lat, me.lon), own = me.top ?? null, best = homeFirst(hits(LYING).best);
       const deepAt = c => c.top == null ? onlySeen[c.i] ? 'seen by satellite' : roughly(depth(c.i)) + ' deep' : lyingText(c.top);
-      const row = c => ({ km: c.km, far: far(c.km), name: c.top != null && peaks[c.top].name || nameNear(c.lat, c.lon) || 'remote ground', high: c.top != null ? tall(peaks[c.top].high) : '', deep: deepAt(c), country: country(countryAt(c.lat, c.lon)) });
-      return { best: best && { ...split(best.km), km: best.km, way: compass(bearing(me.lat, me.lon, best.lat, best.lon)), site: best.km ? site(best) : '', abroad: !!best.km && !!landOf(best),
+      const row = c => ({ km: c.km, far: far(c.km), name: c.top != null && peaks[c.top].name || nameNear(c.lat, c.lon) || 'remote ground', high: c.top != null ? tall(peaks[c.top].high) : '', deep: deepAt(c), town: townBy(c), country: country(countryAt(c.lat, c.lon)) });
+      return { best: best && { ...split(best.km), km: best.km, way: compass(bearing(me.lat, me.lon, best.lat, best.lon)), site: best.km ? site(best) : '', town: best.km ? townBy(best) : null, abroad: !!best.km && !!landOf(best),
           deep: best.top == null ? onlySeen[best.i] ? 'depth unknown' : roughly(depth(best.i)) + ' deep' : topDepth(best.top) >= LYING ? roughly(topDepth(best.top)) + ' deep' : 'depth unknown',
           guess: best.top != null && peaks[best.top].sat === false, rate: scoreOf(best) },
         land: theLand(homeCountry()), near: shortList(atHome(all)).map(row), abroad: outside(all).map(row),
@@ -80,7 +80,7 @@ const page = (path, title, about, body, name) => `<!DOCTYPE html>
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/touch.png">
-<link rel="stylesheet" href="/pages.css?v=3">${crumbs(path, name)}
+<link rel="stylesheet" href="/pages.css?v=4">${crumbs(path, name)}
 </head>
 <body>
 <header><a href="/">${MARK}Distance to snow</a></header>
@@ -89,11 +89,16 @@ ${body}
 </main>
 <footer><p>Updated ${updated}. Estimates from ECMWF and HARMONIE (DMI) forecasts and the US National Ice Center’s satellite snow map, so the real depth can differ.</p>
 <p><a href="/places">All places</a> <a href="/#ready">Snow safety</a> <a href="/#privacy">Privacy</a></p></footer>
+<section id="cookies" aria-label="Cookie choice" hidden>
+<p><span id="cookies-ask">Can we use Google Analytics cookies to count visits and see which parts get used? Your place is never sent. </span><a href="/#privacy">Privacy</a></p>
+<div><button type="button" id="cookies-yes">Accept</button><button type="button" id="cookies-no">Decline</button></div>
+</section>
+<script src="/analytics.js?v=5"></script>
 </body>
 </html>
 `;
 const warn = '<p class="warn"><strong>Snow can be dangerous.</strong> This shows where it is, not that it’s safe to travel. Follow local warnings. <a href="/#ready">Snow safety</a></p>';
-const list = (rows, abroad) => `<ol>${rows.map(r => `<li><b>${esc(r.far)}</b><span>${esc(abroad ? `${r.country}, ${r.name}` : r.name[0].toUpperCase() + r.name.slice(1))}<small>${esc([r.high, r.deep].filter(Boolean).join(', '))}</small></span></li>`).join('')}</ol>`;
+const list = (rows, abroad) => `<ol>${rows.map(r => `<li><b>${esc(r.far)}</b><span>${esc(abroad ? `${r.country}, ${r.name}` : r.name[0].toUpperCase() + r.name.slice(1))}<small>${esc([r.high, r.deep, r.town && `${r.town.far} from ${r.town.name}`].filter(Boolean).join(', '))}</small></span></li>`).join('')}</ol>`;
 const week = a => `<table><thead><tr><th>Day</th><th>Chance</th><th>New snow</th><th>When</th></tr></thead><tbody>${a.week.map(w => `<tr><td>${day(w.day)}</td><td>${w.odds === null ? '–' : esc(a.pct(w.odds))}</td><td>${esc(w.deep || '–')}</td><td>${esc(w.when || '–')}</td></tr>`).join('')}</tbody></table>
 <p class="small">The chance of at least 1 cm in the day, then how much: the middle forecast, to the amount only 1 in 10 beats. The hours, in UK and Irish time, are when most of it is likely to fall.</p>`;
 const likely = a => {
@@ -122,7 +127,7 @@ for (const [cc, all] of Object.entries(TOWNS)) for (const name of names(all)) {
   const line = b.km ? `The nearest lying snow to ${name} is ${b.under ? 'under' : 'about'} ${b.text} ${b.unit} ${b.way}, ${b.site}, ${b.deep}.` : `Snow is lying in ${name}, ${b.deep}.`;
   writeFileSync(join(OUT, path + '.html'), page(path, `${name} snow forecast and nearest snow`, fit(line, soon(a), 'Updated daily.'), `<h1>Nearest snow to ${esc(name)}</h1>
 <p class="big">${big}</p>
-<p class="lead">${esc(line)}</p>
+<p class="lead">${esc(line)}</p>${b.town ? `\n<p>The nearest town to the snow is ${esc(b.town.name)}, ${esc(b.town.far)} away.</p>` : ''}
 ${b.abroad ? `<p>The data shows no lying snow in ${esc(a.land)}, so this is the nearest abroad.</p>` : ''}${b.guess ? '<p class="small">Estimated from this season’s weather: the satellite hadn’t picked it up.</p>' : ''}
 ${map(p, cc)}
 ${warn}

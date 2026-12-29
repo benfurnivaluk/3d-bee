@@ -260,6 +260,8 @@ td b{font-weight:800}
 #outside li:last-child{border-bottom:0}
 
 /* ---------- the card for a spot on the map ---------- */
+#town{margin:.35rem 0 0;font-size:max(15px,1.188rem);font-weight:600}
+#town[hidden]{display:none}
 #air{margin:0.25rem 0 0;font-size:max(14px,1.188rem);color:var(--soft)}
 #lead{font-size:max(15px,1.25rem);font-weight:600;margin-bottom:0.625rem}
 #lead:empty,#what:empty{display:none}

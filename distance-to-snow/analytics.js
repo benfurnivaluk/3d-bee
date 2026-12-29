@@ -1,5 +1,6 @@
 /* Google Analytics, and one advert if ADS is filled in, only on the live site and only after a visitor says yes. Nothing is loaded from
-   Google and no cookie is set before that. Places and coordinates are never sent. */
+   Google and no cookie is set before that. Places and coordinates are never sent: a page about a place (/near/…, /on/…)
+   is counted as "A town page" or "A mountain page", without saying which. */
 (() => {
   const ID = 'G-0C74CC9GXD', HOST = 'snowbyme.neonpyro.co.uk';
   // Google AdSense: the account ('ca-pub-…') and the advert unit's number. While either is empty there are no adverts.
@@ -10,6 +11,8 @@
   const $ = id => document.getElementById(id), bar = $('cookies');
   const saved = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
   const send = (...a) => { if (window.gtag) window.gtag(...a); };
+  const about = /^\/(near|on)\//.exec(location.pathname);
+  const page = about && { page_location: `${location.origin}/${about[1]}${location.search}`, page_title: about[1] === 'on' ? 'A mountain page' : 'A town page' };
   let on = false;
 
   function begin() {
@@ -20,11 +23,11 @@
     gtag('js', new Date());
     gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
     // the cookie stays on this address, apart from the main site's
-    gtag('config', ID, { cookie_domain: HOST, allow_google_signals: false, allow_ad_personalization_signals: false });
+    gtag('config', ID, { cookie_domain: HOST, allow_google_signals: false, allow_ad_personalization_signals: false, ...page });
     const s = document.createElement('script');
     s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + ID;
     document.head.append(s);
-    if (ads) advert();
+    if (ads && $('advert')) advert();
   }
   /* Not based on the visitor's interests: Google's rules ask for its own consent message before personalised adverts */
   function advert() {
@@ -55,12 +58,12 @@
 
   if (ads) {
     $('cookies-ask').textContent = 'Can we use Google cookies to count visits and show an advert? It isn’t based on your interests, and the place you search for is never sent. ';
-    $('privacy-ads').hidden = false; $('privacy-noads').hidden = true;
+    if ($('privacy-ads')) { $('privacy-ads').hidden = false; $('privacy-noads').hidden = true; }
   }
   $('cookies-yes').onclick = () => choose(true);
   $('cookies-no').onclick = () => choose(false);
-  $('cookies-change').hidden = false;
-  $('cookies-change').onclick = () => { bar.hidden = false; $('cookies-no').focus(); };
+  const change = $('cookies-change');                  // only on the main page, which the others link to
+  if (change) { change.hidden = false; change.onclick = () => { bar.hidden = false; $('cookies-no').focus(); }; }
   if (saved() === 'yes') begin(); else if (saved() !== 'no') bar.hidden = false;
 
   // which parts get used, never where

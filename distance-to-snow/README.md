@@ -88,7 +88,7 @@ The site shows where snow is and must not read as an invitation to travel, so ke
 
 ## Old copies in browsers
 
-The domain's Cloudflare settings tell browsers to keep files for four hours. After changing `app.js`, `style.css` or `analytics.js`, raise the `?v=` number on it in `index.html`. The data is checked for a newer copy on every visit (`cache: 'no-cache'` in `app.js`).
+The domain's Cloudflare settings tell browsers to keep files for four hours. After changing `app.js`, `style.css`, `pages.css` or `analytics.js`, raise the `?v=` number on it in `index.html` and `tools/build_pages.mjs`, then run `node tools/build_pages.mjs`. The data is checked for a newer copy on every visit (`cache: 'no-cache'` in `app.js`).
 
 ## Visitor counts
 
@@ -130,5 +130,6 @@ away from the safety advice. AdSense also needs its line in `ads.txt` on the mai
 `tools/build_pages.mjs` writes a page for each town and mountain listed at its top (`/near/manchester`, `/on/ben-nevis`), plus
 `/places` and `/sitemap.xml`. They are saved in `data/pages/` and `_redirects` gives them their short addresses.
 `check_data.py` runs it after each daily refresh. It runs `app.js` itself, so the pages and the map always agree;
-`app.js` has to keep its `{ … start(); }` shape. The pages carry no analytics, and the link to the map passes the place in
+`app.js` has to keep its `{ … start(); }` shape. The pages use `analytics.js` too, but it only says "A town page" or
+"A mountain page", never which, because the site promises that a visitor's place isn't sent. The link to the map passes the place in
 the part of the address after `#`, which `app.js` removes before anything else can read it.

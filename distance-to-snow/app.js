@@ -291,6 +291,13 @@ function nameNear(lat, lon) {
   const n = nearTown(lat, lon);
   return !n ? '' : n.km < 20 ? 'near ' + n.town.name : `${far(n.km).toLowerCase()} ${compass(bearing(n.town.lat, n.town.lon, lat, lon))} of ${n.town.name}`;
 }
+/* The nearest town to snow on a named mountain or at an airport. Elsewhere the place is already named after its town */
+function townBy(c) {
+  const n = c.rep || c.top != null && peaks[c.top].name ? nearTown(c.lat, c.lon) : null;
+  if (!n) return null;
+  const miles = units !== 'km', d = Math.max(1, Math.round(miles ? n.km / 1.609344 : n.km));     // a summit's place is exact, so to the nearest mile
+  return { name: n.town.name, far: `${d} ${miles ? d === 1 ? 'mile' : 'miles' : 'km'}` };
+}
 /* "on Ben Nevis (1,346 m)", "near Morteau" */
 function site(hit) {
   if (hit.rep) return `at ${airportName(hit.rep)}${landOf(hit)}`;
@@ -1165,6 +1172,9 @@ function render(refit) {
   const snowAir = shown?.km ? airText(airAt(shown.lat, shown.lon, shown.rep ? groundHeight(null, shown.lat, shown.lon) ?? 0 : shown.top != null ? peaks[shown.top].high : height(shown.i) * 25, view)) : '';
   const newHere = shown && view >= 0 ? deepOn(view, shown.top ?? null, shown.i) : '';
   const facts = !shown ? '' : [...(shown.rep ? [shown.rep.what] : view === -2 ? [fallText(fallOf(shown))] : view < 0 ? [(shown.km || depthAt(shown).startsWith('depth')) && (shown.top != null ? depthAt(shown) : depthAt(shown).replace('about ', ''))] : [shown.km && chanceAt(shown).replace(/^an? /, ''), newHere && newHere + (shown.km ? ' new' : ' of new snow')]), shown.km ? snowAir : homeAir].filter(Boolean).join(', ');
+  const by = shown?.km ? townBy(shown) : null;
+  $('town').textContent = by ? `Nearest town: ${by.name}, ${by.far} away` : '';
+  $('town').hidden = !by;
   $('air').textContent = facts && cap(facts);
   $('air').hidden = !facts;
   $('other').textContent = notes.join(' ');
@@ -1240,6 +1250,8 @@ function render(refit) {
     d.textContent = (abroad ? name + ': ' + much : cap(much)) + place;
     const mark = byBest && scoreOf(c);
     if (mark) t.insertAdjacentHTML('beforeend', flakesOf(mark.score));
+    const by = townBy(c);
+    if (by) d.append(document.createElement('br'), `${by.far} from ${by.name}`);
     t.append(d); b.append(n, t); li.append(b);
     b.onclick = () => { picked = c; roadFailed = false; map.closePopup(); render(true); $('panel').querySelector('.spots [aria-pressed=true]')?.focus({ preventScroll: true });
       $('answer').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
@@ -1422,13 +1434,21 @@ async function useAnswer(asked) {
   if (me !== place) return;                        // they chose somewhere meanwhile
   if (c && document.activeElement !== $('search')) goTo(c); else $('note').textContent = note;
 }
-/* A link to something folded away opens it first */
+/* A link to something folded away opens it first, also when it comes from another page */
+const unfold = (hash, behavior) => {
+  const box = document.querySelector(hash); box.open = true;
+  box.scrollIntoView({ block: 'start', behavior }); box.querySelector('summary').focus({ preventScroll: true });
+};
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href="#ready"],a[href="#privacy"]'); if (!a) return;
-  e.preventDefault();
-  const box = document.querySelector(a.getAttribute('href')); box.open = true;
-  box.scrollIntoView({ block: 'start', behavior: still.matches ? 'auto' : 'smooth' }); box.querySelector('summary').focus({ preventScroll: true });
+  e.preventDefault(); unfold(a.getAttribute('href'), still.matches ? 'auto' : 'smooth');
 });
+if (/^#(ready|privacy)$/.test(location.hash)) {
+  // the page grows above it as the data arrives: stay there until the visitor moves
+  const hold = new ResizeObserver(() => unfold(location.hash, 'auto')), stop = () => hold.disconnect();
+  hold.observe(document.body); setTimeout(stop, 8000);
+  for (const e of ['wheel', 'touchstart', 'keydown', 'mousedown']) addEventListener(e, stop, { once: true, passive: true });
+}
 $('days').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   view = +b.dataset.v; dayPicked = true; picked = null; roadFailed = false; map.closePopup(); tiles.redraw(); render(true);

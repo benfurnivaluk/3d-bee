@@ -37,3 +37,9 @@ small{display:block;font-size:14px;font-weight:400;color:var(--soft);margin-top:
 .all a{display:block;padding:7px 0;break-inside:avoid}
 footer{margin-top:40px;padding-bottom:40px;font-size:14px;color:var(--soft)}
 footer a{display:inline-block;padding:8px 14px 8px 0}
+#cookies{position:fixed;z-index:10;left:0;right:0;bottom:0;padding:16px 20px 18px;background:var(--bg);border-top:5px solid var(--accent)}
+#cookies[hidden]{display:none}
+#cookies p,#cookies div{max-width:640px;margin:0 auto 12px;font-size:15px;line-height:1.4}
+#cookies div{display:flex;gap:12px;margin-bottom:0}
+#cookies button{flex:1;min-height:44px;font:700 16px Archivo,"Helvetica Neue",sans-serif;color:inherit;background:none;border:2px solid var(--ink);cursor:pointer}
+#cookies button:hover{background:var(--ink);color:var(--bg)}
