@@ -19,7 +19,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2312343b'/%3E%3Cpath d='M16 5v22M6.5 10.5l19 11M25.5 10.5l-19 11' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <main>
@@ -28,24 +28,31 @@
     <canvas id="flakes" aria-hidden="true"></canvas>
     <header>
       <h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M9 3.6l3 2.6 3-2.6M9 20.4l3-2.6 3 2.6M3.3 10.7 7.1 9.4 6.3 5.4M20.7 13.3l-3.8 1.3.8 4M20.7 10.7l-3.8-1.3.8-4M3.3 13.3l3.8 1.3-.8 4"/></svg>Distance to snow</h1>
-      <select id="units" aria-label="Units">
+      <label id="unitpick"><span>Units</span><select id="units">
         <option value="mi">miles, cm</option>
         <option value="km">km, cm</option>
         <option value="us">miles, inches</option>
-      </select>
+      </select></label>
     </header>
 
+    <label id="findlabel" for="search">Find the nearest snow to</label>
     <div id="find">
-      <input id="search" type="search" placeholder="Town or mountain" aria-label="Your town, city or mountain" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="matches" aria-autocomplete="list">
-      <button id="locate" type="button" aria-label="Use my location" title="Use my location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 2.5 2.5 10.6l8.3 2.6 2.6 8.3z"/></svg></button>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+      <input id="search" type="search" placeholder="Town or mountain" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="matches" aria-autocomplete="list">
       <ul id="matches" role="listbox" hidden></ul>
     </div>
-    <div id="under"><span id="note" role="status"></span></div>
+    <div id="under"><button id="locate" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 2.5 2.5 10.6l8.3 2.6 2.6 8.3z"/></svg>Use my location</button><span id="note" role="status"></span></div>
 
     <div id="views" role="group" aria-label="Snow to show" hidden>
       <button type="button" data-v="ground">On the ground<b></b></button>
-      <button type="button" data-v="falling">Snowing now<b></b></button>
+      <button type="button" data-v="falling">Falling now<b></b></button>
       <button type="button" data-v="ahead">Forecast<b></b></button>
+    </div>
+
+    <div id="when" hidden>
+      <p id="dayhead"></p>
+      <div id="days" role="group" aria-label="Day"></div>
+      <p id="daynote"></p>
     </div>
 
     <div id="answer" aria-live="polite">
@@ -53,8 +60,8 @@
         <div id="mode" class="pick" role="group" aria-label="Measure" hidden><button type="button" data-m="line" aria-pressed="true">Straight line</button><button type="button" data-m="road" aria-pressed="false">By road</button></div></div>
       <p id="hero"><strong id="far">Snow</strong><span id="unit"></span><span id="aim"><svg id="arrow" viewBox="0 0 48 48" role="img" hidden><path d="M24 3 43 24H30v21H18V24H5z"/></svg><button id="compass" type="button" aria-pressed="false" hidden>Compass</button></span></p>
       <p id="what"></p>
-      <p id="rate" hidden></p>
       <p id="air" hidden></p>
+      <p id="rate" hidden></p>
       <p id="other"></p>
       <p id="drive" hidden><span id="straight"></span> <a id="drivelink" target="_blank" rel="noopener noreferrer">See the route in Google Maps</a></p>
       <p id="roadnote" hidden>Your place, to about 1 km, goes to <a href="https://routing.openstreetmap.de/about.html">FOSSGIS routing</a>. Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, routed by <a href="https://project-osrm.org/">OSRM</a>. <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a></p>
@@ -62,36 +69,35 @@
 
     <p id="warn"><strong>Snow can be dangerous.</strong> This isn’t travel advice. <a href="#ready">Snow safety</a></p>
 
-    <p id="dayhead"></p>
-    <div id="weekrow"><svg id="drift" aria-hidden="true"></svg><div id="days" role="group" aria-label="When"></div></div>
+    <div id="weekrow"><svg id="drift" aria-hidden="true"></svg></div>
    </div>
 
    <div id="near">
     <div id="also"></div>
-    <section id="heights" hidden>
-      <h2 id="heighthead"></h2>
-      <div id="hill"><svg id="peak" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><ol id="levels"></ol></div>
-      <p id="line"></p>
-    </section>
     <div id="nextbar"><h2 id="nexthead" hidden></h2>
       <div id="sort" class="pick" role="group" aria-label="Sort" hidden><button type="button" data-s="near" aria-pressed="true">Nearest</button><button type="button" data-s="best" aria-pressed="false">Top rated</button></div></div>
     <ol id="next" class="spots"></ol>
     <h2 id="reporthead" hidden>Reported by airports</h2>
     <ol id="reports" class="spots"></ol>
     <p id="noreport" hidden></p>
+    <section id="heights" hidden>
+      <h2 id="heighthead"></h2>
+      <div id="hill"><svg id="peak" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><ol id="levels"></ol></div>
+      <p id="line"></p>
+    </section>
     <aside id="advert" aria-label="Advertisement" hidden><p>Advertisement</p></aside>
    </div>
 
-    <section id="outside" hidden>
-      <h2 id="abroadhead"></h2>
+    <details id="outside" hidden>
+      <summary><h2 id="abroadhead"></h2></summary>
       <p id="abroadnote"></p>
       <ol id="abroad" class="spots"></ol>
       <h3 id="abroadreporthead" hidden>Reported by airports</h3>
       <ol id="abroadreports" class="spots"></ol>
-    </section>
+    </details>
 
-    <section id="ready" tabindex="-1">
-      <h2>Snow safety</h2>
+    <details id="ready">
+      <summary><h2>Snow safety</h2></summary>
       <p>This site is for information. It isn’t a suggestion to travel, and it can’t tell you whether a road or a route is safe. In snow and ice, the safest choice is often to stay put.</p>
       <div>
         <h3>If you have to drive</h3>
@@ -116,20 +122,12 @@
         </ul>
       </div>
       <p>In an emergency call 112 in Europe, 999 or 112 in the UK, or 911 in the US and Canada. Elsewhere, look up the local number.</p>
-    </section>
-
-    <section id="privacy" tabindex="-1">
-      <h2>Privacy and cookies</h2>
-      <p>If you accept, Google Analytics counts visits and which parts of the page are used. It sets cookies that last up to two years, and Google can see your device type and rough region from your connection. The place you search for or share is never sent to it<span id="privacy-noads">, and nothing is used for ads</span>. If you decline, none of this is loaded.</p>
-      <p id="privacy-ads" hidden>If you accept, Google also shows one advert, which helps pay for the site. It isn’t based on your interests, but Google uses cookies to limit repeats, count views and stop fraud. We don’t choose the adverts, and they aren’t advice about travelling in snow.</p>
-      <p>Your place, units and cookie choice are remembered in this browser only. If you use the compass, it is read on your phone and not sent anywhere. <a href="https://policies.google.com/technologies/partner-sites">How Google uses this data</a></p>
-      <button type="button" id="cookies-change" hidden>Change cookie choice</button>
-    </section>
+    </details>
 
     <p id="more"><a href="https://snowbyme.neonpyro.co.uk/places">Snow by place: UK and Ireland towns and mountains</a></p>
 
     <details id="detail">
-      <summary>The detail</summary>
+      <summary><h2>Week in full, and how this works</h2></summary>
       <h2 id="barhead"></h2>
       <div id="bars"></div>
       <h2>The week, low and high</h2>
@@ -148,7 +146,7 @@
       <p>Those forecasts describe the average ground in squares about 25 km wide, which flattens mountains. So wherever a summit stands well above its square, <span id="tops"></span> of them worldwide, the air is cooled by 6.5 °C for every 1,000 m of extra height, and the rain and snow are worked out again at that temperature.</p>
       <p>Snow lying on the tops is a running total of this season’s snowfall and melting. It is an estimate: wind, avalanches and shade are left out, so depths can be well off, most of all on tropical peaks and glaciers.</p>
       <p>North of the equator it is checked against the daily US satellite snow map, which is about 1 km sharp. Where the satellite sees bare ground, a top only counts with an estimated 20 cm or more, and is marked “estimated”. When this was tested on 28 December 2026, the estimate and the satellite agreed on 9 in 10 mountain squares.</p>
-      <p>“Snowing now” is the newest single forecast for the current three hours, counting anywhere due at least 0.2 cm. It is a forecast, not a radar or a weather station, so light showers can be missed or misplaced.</p>
+      <p>“Falling now” is the newest single forecast for the current three hours, counting anywhere due at least 0.2 cm. It is a forecast, not a radar or a weather station, so light showers can be missed or misplaced.</p>
       <p>“Reported by an airport” is a real observation: a person or a sensor at an airport says snow is falling. Reports are collected every few minutes and dropped after 90. Few airports are in the mountains, so most mountain snow is only in the forecast.</p>
       <p>Snow on the ground, away from summits, is the weather centre’s measured average for each square. In flat country, squares where the satellite sees snow but the average shows none are added, with the depth unknown.</p>
       <p>Tap the map for the snow, its height and the temperature at any spot. On a forecast day, “Lying” is the snow expected on the ground at the end of that day: what is there now, less melting, plus new snow, in the middle one of the 50 forecasts. The forecast’s 25 km squares are spread over hills measured every 2 km, so the picture is sharper than the forecast behind it: treat it as an estimate. The map’s colours are for the highest ground around each spot, so a valley inside a white area can be bare: tap it to see.</p>
@@ -157,6 +155,14 @@
       <p>Distances are straight lines. Your location stays in this browser. The Google Maps link sends it to Google, rounded to about 1 km, only if you open it. Routes there may not allow for snow or winter road closures. Don’t use this page for avalanche or mountain safety decisions.</p>
       <p id="stamp"></p>
       <p>Contains modified <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF open data</a>, HARMONIE forecasts from the <a href="https://www.dmi.dk/friedata">Danish Meteorological Institute</a> and <a href="https://www.geonames.org/">GeoNames</a> places, all <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Satellite snow: <a href="https://nsidc.org/data/g02156">US National Ice Center, IMS</a>. Airport reports: <a href="https://aviationweather.gov/">US Aviation Weather Center</a>. Heights: USGS GMTED2010. Outlines: Natural Earth.</p>
+    </details>
+
+    <details id="privacy">
+      <summary><h2>Privacy and cookies</h2></summary>
+      <p>If you accept, Google Analytics counts visits and which parts of the page are used. It sets cookies that last up to two years, and Google can see your device type and rough region from your connection. The place you search for or share is never sent to it<span id="privacy-noads">, and nothing is used for ads</span>. If you decline, none of this is loaded.</p>
+      <p id="privacy-ads" hidden>If you accept, Google also shows one advert, which helps pay for the site. It isn’t based on your interests, but Google uses cookies to limit repeats, count views and stop fraud. We don’t choose the adverts, and they aren’t advice about travelling in snow.</p>
+      <p>Your place, units and cookie choice are remembered in this browser only. If you use the compass, it is read on your phone and not sent anywhere. <a href="https://policies.google.com/technologies/partner-sites">How Google uses this data</a></p>
+      <button type="button" id="cookies-change" hidden>Change cookie choice</button>
     </details>
   </section>
 
@@ -171,7 +177,7 @@
   <div><button type="button" id="cookies-yes">Accept</button><button type="button" id="cookies-no">Decline</button></div>
 </section>
 <script src="vendor/leaflet.js"></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 <script src="analytics.js?v=4"></script>
 </body>
 </html>
