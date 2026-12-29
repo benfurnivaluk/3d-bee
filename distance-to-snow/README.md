@@ -86,6 +86,10 @@ The answer, the three sections and the main lists are about the visitor's own co
 
 The site shows where snow is and must not read as an invitation to travel, so keep wording neutral. A warning sits beside every answer, with safety advice for driving and walking lower down. It is general advice, written into `index.html`.
 
+## Old copies in browsers
+
+The domain's Cloudflare settings tell browsers to keep files for four hours. After changing `app.js`, `style.css` or `analytics.js`, raise the `?v=` number on it in `index.html`. The data is checked for a newer copy on every visit (`cache: 'no-cache'` in `app.js`).
+
 ## Visitor counts
 
 `analytics.js` loads Google Analytics (property "Distance to Snow", `G-0C74CC9GXD`) on snowbyme.neonpyro.co.uk only, and only after a visitor accepts. Keep Enhanced Measurement off in Analytics: its outbound click events would send the Google Maps link, which holds the visitor's rough location.
