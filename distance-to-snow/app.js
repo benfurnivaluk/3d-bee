@@ -191,7 +191,7 @@ function drawReports() {
 function showReport(r) {
   const box = document.createElement('div');
   for (const [tag, t] of [['b', airportName(r) + landOf(r)], ['p', reportText(r)], ['p', 'Reported by the airport'], ['p', `${far(dist(me.lat, me.lon, r.lat, r.lon))} from ${me.name} in a straight line`]]) { const e = document.createElement(tag); e.textContent = t; box.append(e); }
-  L.popup({ closeButton: true, offset: [0, -8], autoPanPaddingTopLeft: [10, 10], autoPanPaddingBottomRight: [68, 10] }).setLatLng([r.lat, r.lon]).setContent(box).openOn(map);
+  L.popup({ closeButton: true, offset: [0, -8], autoPanPaddingTopLeft: [10, 62], autoPanPaddingBottomRight: [68, 10] }).setLatLng([r.lat, r.lon]).setContent(box).openOn(map);
 }
 
 /* Work something out as if another view were showing */
@@ -721,6 +721,12 @@ const SnowTiles = L.GridLayer.extend({
   }
 });
 
+/* The chance of snow beside a name on the forecast map, where there is any worth showing */
+function labelOdds(p) {
+  if (view < 0) return '';
+  const i = p.high ? null : cellAt(p.lat, p.lon), odds = p.high ? topLayer(1, view, p.id) : i === null ? 0 : chance(view, i);
+  return odds >= 10 ? pct(odds) : '';
+}
 let named = [];                          // the summits with a label on the map now
 function drawTowns() {
   towns.clearLayers();
@@ -729,6 +735,9 @@ function drawTowns() {
   if (z < 3) return;
   // keep the start and end of the route clear of town names
   route.eachLayer(l => { if (l.getLatLng) { const p = map.latLngToContainerPoint(l.getLatLng()); taken.push([p.x - 60, p.y - 42, p.x + 60, p.y + 42]); } });
+  // and out from under the buttons and the key
+  const frame = $('map').getBoundingClientRect();
+  for (const el of [$('mapdays'), $('legend'), document.querySelector('.leaflet-control-zoom')]) if (el?.offsetWidth) { const r = el.getBoundingClientRect(); taken.push([r.left - frame.left, r.top - frame.top, r.right - frame.left, r.bottom - frame.top]); }
   let shown = 0;
   // summits first when zoomed in, highest first
   const inView = z < 7 ? [] : peaks.filter(p => p.name && b.contains([p.lat, p.lon])).sort((a, c) => c.high - a.high).slice(0, z > 7 ? 40 : 14);
@@ -737,11 +746,12 @@ function drawTowns() {
   for (const p of [...inView, ...places, ...small]) {       // places are already biggest first
     if (shown >= max) break;
     if (!b.contains([p.lat, p.lon])) continue;
-    const q = map.latLngToContainerPoint([p.lat, p.lon]), label = p.high ? `${p.name} ${tall(p.high)}` : p.name, wide = label.length * 7.4 + (p.high ? 0 : 16);
+    const q = map.latLngToContainerPoint([p.lat, p.lon]), odds = labelOdds(p), label = (p.high ? `${p.name} ${tall(p.high)}` : p.name) + (odds && ' ' + odds), wide = label.length * 7.4 + (p.high ? 0 : 16);
     const left = p.high ? wide / 2 : 6, box = [q.x - left, q.y - 12, q.x - left + wide + 6, q.y + 12];
     if (box[2] > s.x || taken.some(t => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
     taken.push(box); shown++; if (p.high) named.push(p);
-    const text = document.createElement('span'); text.textContent = label;
+    const text = document.createElement('span'); text.textContent = odds ? label.slice(0, -odds.length) : label;
+    if (odds) { const o = document.createElement('b'); o.textContent = odds; text.append(o); }
     L.marker([p.lat, p.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: p.high ? 'town peak' : 'town', html: text, iconSize: [wide, 16], iconAnchor: [p.high ? wide / 2 : 0, 7] }) }).addTo(towns);
   }
 }
@@ -794,7 +804,7 @@ async function popup(e) {
 function showSpot(spot, lat, lon, sq, q) {
   const box = document.createElement('div'), i = cellAt(lat, lon, 1);
   const line = (t, tag = 'p', cls = '', into = box) => { const el = document.createElement(tag); el.textContent = t; if (cls) el.className = cls; into.append(el); return el; };
-  const open = () => L.popup({ closeButton: true, minWidth: 284, maxWidth: 284, className: 'spot', maxHeight: Math.max(240, map.getSize().y - 50), autoPanPaddingTopLeft: [10, 10], autoPanPaddingBottomRight: [68, 10] }).setLatLng(spot).setContent(box).openOn(map);
+  const open = () => L.popup({ closeButton: true, minWidth: 284, maxWidth: 284, className: 'spot', maxHeight: Math.max(240, map.getSize().y - 104), autoPanPaddingTopLeft: [10, 62], autoPanPaddingBottomRight: [68, 10] }).setLatLng(spot).setContent(box).openOn(map);
   if (sq ? !inside(sq.kinds[0], lat, lon) || inside(sq.kinds[3], lat, lon) : i === null) { line('Water', 'h3'); line('Tap a spot on land to see its snow.'); return open(); }
   if (i === null || lat < cellLat(meta.rows - 1)) { line('No figures here', 'h3'); line('This spot is outside the snow data.'); return open(); }
 
@@ -986,6 +996,9 @@ function forecastDay() {
 }
 /* The three sections, each with its own distance */
 function drawViews() {
+  // the same choice on the map itself, day by day
+  $('mapdays').innerHTML = [[-1, 'Lying'], ...(fall3 ? [[-2, 'Now']] : []), ...days.map(d => [d, dayName(d, 'short')])].map(([v, name]) => `<button type="button" data-v="${v}" aria-pressed="${v === view}">${name}</button>`).join('');
+  $('mapdays').hidden = false;
   const day = view >= 0 ? view : forecastDay();
   const best = { ground: hits.bind(null, LYING), falling: () => ({ best: nearestFalling() }), ahead: hits.bind(null, LIKELY) }, at = { ground: -1, falling: -2, ahead: day };
   for (const b of $('views').children) {
@@ -1090,7 +1103,7 @@ function render(refit) {
   const wantLow = shown?.top != null, twin = !shown ? null : pool.find(c => (shown.rep || afar || (c.top == null) === wantLow) && c.km > 1);
   if (twin) rows.push(row(`${view === -2 ? 'Falling' : view < 0 ? 'Lying' : 'Likely'}${afar ? inLand : shown.rep ? ', by the forecast' : wantLow ? ' on lower ground' : ' on a mountain'}${road ? ', by road' : ''}`, twin, say(twin), () => { picked = twin; render(true); }));
   const allFalling = view === -2 ? nearReports() : [], seenFalling = allFalling.filter(r => !homeland || !landOf(r));
-  const go = r => () => { const box = L.latLngBounds([[me.lat, me.lon], [r.lat, r.lon]]); map.fitBounds(box, { padding: [70, 90], maxZoom: 8, animate: false }); showReport(r); $('mapwrap').scrollIntoView({ block: 'nearest' }); };
+  const go = r => () => { const box = L.latLngBounds([[me.lat, me.lon], [r.lat, r.lon]]); map.fitBounds(box, { padding: [70, 112], maxZoom: 8, animate: false }); showReport(r); $('mapwrap').scrollIntoView({ block: 'nearest' }); };
   if (seenFalling.length && !shown?.rep) rows.unshift(row(`Reported by an airport${byRoad ? ', in a straight line' : ''}`, seenFalling[0], reportText(seenFalling[0]), go(seenFalling[0]), airportName(seenFalling[0])));
   $('also').replaceChildren(...rows);
   const reportItem = foreign => r => {
@@ -1177,7 +1190,7 @@ function render(refit) {
   $('legend').innerHTML = `${view === -2 ? `Snowing now, ${units === 'us' ? 'inches' : 'cm'} in 3 hours` : view < 0 ? `Snow lying, ${units === 'us' ? 'inches' : 'cm'}, tops included` : `Chance of snow ${onDay(view)}, tops included`}<div>${[['0', palette().bare], ...cuts.map((c, k) => [c, palette().tones[k]])].map(([t, c]) => `<span><i style="background:rgb(${c})"></i>${t}${view < 0 ? '' : '%'}</span>`).join('')}</div>${view < 0 && reports.length ? `<p>${FLAKE.replace('CLS', 'key')}Snow reported by an airport</p>` : ''}`;
 
   const box = drawRoute(road || hit, road);
-  if (refit) map.fitBounds(box, { paddingTopLeft: [56, 72], paddingBottomRight: [56, 104], maxZoom: 7, animate: fitted });
+  if (refit) map.fitBounds(box, { paddingTopLeft: [56, 112], paddingBottomRight: [56, 104], maxZoom: 7, animate: fitted });
   fitted = true;
   drawTowns();
   fit();
@@ -1306,6 +1319,15 @@ $('days').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   view = +b.dataset.v; dayPicked = true; picked = null; roadFailed = false; map.closePopup(); tiles.redraw(); render(true);
   $('days').querySelector('[aria-pressed=true]').focus({ preventScroll: true });
+};
+// on the map the view stays where the visitor has moved it
+$('mapdays').onclick = e => {
+  const b = e.target.closest('button'); if (!b || +b.dataset.v === view) return;
+  const was = $('mapwrap').getBoundingClientRect().top;
+  view = +b.dataset.v; dayPicked = view >= 0; picked = null; roadFailed = false; map.closePopup(); tiles.redraw(); render();
+  // on a phone the text above has changed length: keep the map still on the screen
+  scrollBy({ top: $('mapwrap').getBoundingClientRect().top - was, behavior: 'instant' });
+  $('mapdays').querySelector('[aria-pressed=true]').focus({ preventScroll: true });
 };
 $('views').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;

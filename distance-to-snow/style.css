@@ -151,6 +151,13 @@ th:first-child,td:first-child{text-align:left;padding-left:0}
 #legend span{width:2.875rem}
 #legend i{display:block;height:0.75rem;border:solid #0c2a3b;border-width:1px 0 1px 1px}
 #legend span:last-child i{border-right-width:1px}
+#mapdays{position:absolute;z-index:1000;left:0.75rem;top:10px;display:flex;background:linear-gradient(var(--sky),var(--sky2))}
+#mapdays[hidden]{display:none}
+#mapdays button{min-height:36px;padding:4px 0.75rem 0;font-size:max(13px,1rem);font-weight:600;font-stretch:88%;color:var(--dim);border-bottom:4px solid transparent}
+#mapdays button:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+#mapdays button[aria-pressed=true]{color:var(--ink);font-weight:800;border-bottom-color:var(--accent)}
+#mapdays button:focus-visible{outline-offset:-3px}
+.town b{font-weight:850;margin-left:2px}
 .leaflet-container a{color:inherit}
 .leaflet-bar{border:0!important;border-radius:0!important}
 .leaflet-bar a,.leaflet-bar a:hover{background:var(--sky2);color:var(--ink);width:36px!important;height:36px!important;line-height:36px!important;border:0;border-radius:0!important;font-family:inherit;font-weight:800}
@@ -192,6 +199,9 @@ td b{font-weight:800}
   #days button{font-size:14px}
   #days b{font-size:17px;font-stretch:66%!important;letter-spacing:0}
   #mapwrap{order:1;height:62vh;height:62svh;min-height:360px;margin-top:22px}
+  #mapdays{left:0;right:0;top:0}
+  #mapdays button{flex:1 1 0;padding-inline:0;min-height:44px;font-size:14px;font-stretch:76%}
+  #map .leaflet-top{top:46px}
   #ready{order:2}
   #detail{order:2;border:0;margin-bottom:28px}
   table,.bar{font-size:15px}
