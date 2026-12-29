@@ -245,7 +245,8 @@ td b{font-weight:800}
 
 /* ---------- the card for a spot on the map ---------- */
 #air{margin:0.25rem 0 0;font-size:max(14px,1.188rem);color:var(--soft)}
-#lead:empty{display:none}
+#lead{font-size:max(15px,1.25rem);font-weight:600;margin-bottom:0.625rem}
+#lead:empty,#what:empty{display:none}
 #air[hidden]{display:none}
 .leaflet-container a.leaflet-popup-close-button{color:var(--ink);width:2.25rem;height:2.25rem;font:700 1.375rem/2.25rem Archivo,sans-serif}
 .spot .leaflet-popup-content{width:276px!important;margin:16px 18px 8px;--soft:var(--dim)}

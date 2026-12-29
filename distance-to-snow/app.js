@@ -1119,16 +1119,20 @@ function render(refit) {
   drawViews();
   $('arrow').toggleAttribute('hidden', !hit || !hit.km);
   offerCompass();
-  if (!hit) put(view < 0 ? 'has snow' : 'can expect snow', 'Nowhere', '', view < 0 ? 'near it on the map.' : `near it ${onDay(view)}.`);
-  else if (!hit.km) put('', 'Snow', '', view === -2 ? hit.rep ? cap(`at ${airportName(hit.rep)} now`) : 'Falling here now' : view < 0 ? 'On the ground here' : dayTime(hit));
+  // what the big answer is, then the answer: the snow here, or how far away it is
+  const here = me.name === 'Your location' ? 'here' : `${own !== null ? 'on' : 'in'} ${me.name}`, sort = view === -2 ? 'falling snow' : view < 0 ? 'snow on the ground' : 'likely snow', lead = picked ? cap(sort) : `Nearest ${sort}`;
+  if (!hit) put(lead, 'None', '', view < 0 ? 'Nowhere near here.' : `Nowhere near here ${onDay(view)}.`);
+  else if (!hit.km && view >= 0) put(`Chance of snow ${here}`, pct(hit.top == null ? chance(view, hit.i) : topLayer(1, view, hit.top)), '', dayTime(hit));
+  else if (!hit.km && view === -2) put(`Snowing now ${here}?`, 'Yes', '', hit.rep ? cap(`at ${airportName(hit.rep)}`) : '');
+  else if (!hit.km) { const [n, unit = ''] = depthAt(hit).startsWith('depth') ? ['Yes'] : depthAt(hit).replace(/^about | deep$/g, '').split(/[ \u00a0](?=\D+$)/); put(`Snow lying ${here}`, n, unit && unit + ' deep', ''); }
   else if (road) {
     const f = split(road.km);
     point(bearing(me.lat, me.lon, road.lat, road.lon));
-    put(`${view < 0 ? 'is' : 'will be'} ${f.under ? 'under' : 'about'}`, f.text, f.unit, `by road from ${snowWord}, ${site(road)}, ${say(road)}.`);
+    put(lead, (f.under ? '<' : '') + f.text, f.unit + ' by road', cap(site(road)) + (view < 0 ? '' : `\n${dayTime(road)}`));
   } else {
     const f = split(hit.km), b = bearing(me.lat, me.lon, hit.lat, hit.lon);
     point(b);
-    put('', (f.under ? '<' : '') + f.text, f.unit + ' away', cap(site(hit)) + (view < 0 ? '' : `\n${dayTime(hit)}`));
+    put(lead, (f.under ? '<' : '') + f.text, f.unit + ' away', cap(site(hit)) + (view < 0 ? '' : `\n${dayTime(hit)}`));
     $('arrow').setAttribute('aria-label', `To the ${compass(b)}`);
   }
   // the other kind of ground, and how sure we are
@@ -1149,7 +1153,8 @@ function render(refit) {
   // how warm it is here, and where the snow is
   const homeAir = airText(airAt(me.lat, me.lon, own !== null ? peaks[own].high : groundHeight(null, me.lat, me.lon) ?? (home === null ? 0 : height(home) * 25), view));
   const snowAir = shown?.km ? airText(airAt(shown.lat, shown.lon, shown.rep ? groundHeight(null, shown.lat, shown.lon) ?? 0 : shown.top != null ? peaks[shown.top].high : height(shown.i) * 25, view)) : '';
-  const facts = !shown ? '' : [shown.rep ? shown.rep.what : view === -2 ? fallText(fallOf(shown)) : view < 0 ? depthAt(shown).replace('about ', '') : chanceAt(shown).replace(/^an? /, ''), shown.km ? snowAir : homeAir].filter(Boolean).join(', ');
+  const newHere = shown && view >= 0 ? deepOn(view, shown.top ?? null, shown.i) : '';
+  const facts = !shown ? '' : [...(shown.rep ? [shown.rep.what] : view === -2 ? [fallText(fallOf(shown))] : view < 0 ? [(shown.km || depthAt(shown).startsWith('depth')) && depthAt(shown).replace('about ', '')] : [shown.km && chanceAt(shown).replace(/^an? /, ''), newHere && newHere + (shown.km ? ' new' : ' of new snow')]), shown.km ? snowAir : homeAir].filter(Boolean).join(', ');
   $('air').textContent = facts && cap(facts);
   $('air').hidden = !facts;
   $('other').textContent = notes.join(' ');
@@ -1163,7 +1168,7 @@ function render(refit) {
   }
 
   // the other nearest places, each one a button
-  const rated = shown && scoreOf(shown);
+  const rated = view < 0 && shown && scoreOf(shown);       // on a forecast day it reads like a verdict on the forecast: it is further down
   $('rate').hidden = !rated;
   if (rated) $('rate').innerHTML = `${flakesOf(rated.score)}<span>${rated.kind}</span>`;
   drawHeights(shown);
@@ -1237,10 +1242,10 @@ function render(refit) {
   $('abroadhead').textContent = `Outside ${homeland ? theLand(homeland) : 'your country'}`;
   $('abroadnote').textContent = !foreign.length ? '' : `The nearest ${view === -2 ? 'falling snow by the forecast' : view < 0 ? 'lying snow' : 'likely snow ' + onDay(view)} in other countries${road ? ', by road' : ''}`;
 
-  $('dayhead').textContent = view < 0 ? '' : `New snow ${own !== null ? 'on' : 'in'} ${me.name}`;
+  $('dayhead').textContent = view < 0 ? '' : `New snow ${here}, ${units === 'us' ? 'inches' : 'cm'}`;
   // surer days are set heavier
-  const deep = d => deepOn(d, own, home).replace('<', '&lt;');
-  const tab = (v, name, value, p) => `<button type="button" data-v="${v}" aria-pressed="${v === view}">${name}<b style="font-weight:${250 + Math.round(p * 6.5)}; font-stretch:78%">${value}</b><small>${deep(v)}</small>${hours ? `<small class="when">${hoursShort(v, own, home)}</small>` : ''}</button>`;
+  const deep = d => deepOn(d, own, home).replace('<', '&lt;').replace(/\u00a0.*/, '');
+  const tab = (v, name, value, p) => `<button type="button" data-v="${v}" aria-pressed="${v === view}">${name}<b style="font-weight:${250 + Math.round(p * 6.5)}; font-stretch:78%">${value}</b><small>${deep(v)}</small>${hours ? `<small class="when">${hoursShort(v, own, home).replace(/[ \u00a0]|(?<=–)/, '<br>')}</small>` : ''}</button>`;
   $('days').style.setProperty('--n', days.length);
   $('days').innerHTML = view < 0 ? '' : days.map(d => { const p = hereChance(d); return tab(d, dayName(d, 'short'), p === null ? '–' : pct(p).replace('<', '&lt;'), p || 0); }).join('');
 
