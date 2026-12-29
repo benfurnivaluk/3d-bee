@@ -8,7 +8,7 @@
 <meta name="description" content="How far is the nearest snow? Snow on the ground now and the chance of snow for the week ahead, in towns and on mountain tops worldwide.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2312343b'/%3E%3Cpath d='M16 5v22M6.5 10.5l19 11M25.5 10.5l-19 11' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <main>
@@ -67,6 +67,7 @@
     <h2 id="reporthead" hidden>Reported by airports</h2>
     <ol id="reports" class="spots"></ol>
     <p id="noreport" hidden></p>
+    <aside id="advert" aria-label="Advertisement" hidden><p>Advertisement</p></aside>
     <section id="outside" hidden>
       <h2 id="abroadhead"></h2>
       <p id="abroadnote"></p>
@@ -106,7 +107,8 @@
 
     <section id="privacy" tabindex="-1">
       <h2>Privacy and cookies</h2>
-      <p>If you accept, Google Analytics counts visits and which parts of the page are used. It sets cookies that last up to two years, and Google can see your device type and rough region from your connection. The place you search for or share is never sent to it, and nothing is used for ads. If you decline, none of this is loaded.</p>
+      <p>If you accept, Google Analytics counts visits and which parts of the page are used. It sets cookies that last up to two years, and Google can see your device type and rough region from your connection. The place you search for or share is never sent to it<span id="privacy-noads">, and nothing is used for ads</span>. If you decline, none of this is loaded.</p>
+      <p id="privacy-ads" hidden>If you accept, Google also shows one advert, which helps pay for the site. It isn’t based on your interests, but Google uses cookies to limit repeats, count views and stop fraud. We don’t choose the adverts, and they aren’t advice about travelling in snow.</p>
       <p>Your place, units and cookie choice are remembered in this browser only. <a href="https://policies.google.com/technologies/partner-sites">How Google uses this data</a></p>
       <button type="button" id="cookies-change" hidden>Change cookie choice</button>
     </section>
@@ -148,11 +150,11 @@
   </section>
 </main>
 <section id="cookies" aria-label="Cookie choice" hidden>
-  <p>Can we use Google Analytics cookies to count visits and see which parts get used? Your place is never sent. <a href="#privacy">Privacy</a></p>
+  <p><span id="cookies-ask">Can we use Google Analytics cookies to count visits and see which parts get used? Your place is never sent. </span><a href="#privacy">Privacy</a></p>
   <div><button type="button" id="cookies-yes">Accept</button><button type="button" id="cookies-no">Decline</button></div>
 </section>
 <script src="vendor/leaflet.js"></script>
 <script src="app.js?v=3"></script>
-<script src="analytics.js?v=2"></script>
+<script src="analytics.js?v=4"></script>
 </body>
 </html>

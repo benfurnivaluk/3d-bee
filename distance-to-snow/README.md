@@ -118,3 +118,9 @@ Gzipped bytes, one layer after another. Depths and amounts are stored as `20 × 
 ## Credits
 
 Contains modified ECMWF open data (CC BY 4.0) and GeoNames data (CC BY 4.0). Satellite snow: US National Ice Center, IMS (NSIDC G02156). Heights: USGS GMTED2010. Outlines: Natural Earth. Map library: Leaflet. Typeface: Archivo. Keep the credit line on the page.
+
+## Adverts
+
+One Google AdSense unit, off until `ADS` at the top of `analytics.js` has the account (`ca-pub-…`) and the unit's number.
+It loads only after a visitor accepts, never uses their interests, and sits between the nearest list and "Outside …",
+away from the safety advice. AdSense also needs its line in `ads.txt` on the main domain, not on this subdomain.
