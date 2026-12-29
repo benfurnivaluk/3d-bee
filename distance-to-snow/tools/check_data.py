@@ -14,7 +14,8 @@ wrong = []
 
 for name, want in {"snow.bin": size * (2 + days), "amounts.bin": size * 2 * days, "tops.bin": peaks * (1 + 4 * days),
                    "ratings.bin": peaks * 3 * (4 + days), "ground.bin": size * (3 + days),
-                   "falling.bin": (size + peaks) * meta["falling"]}.items():
+                   "falling.bin": (size + peaks) * meta["falling"],
+                   **{f"air/now{k}.bin": size for k in range(meta["falling"])}, **{f"air/day{k}.bin": size * 2 for k in range(days)}}.items():
     got = len(read(name))
     if got != want:
         wrong.append(f"{name} has {got} values, not {want}")
@@ -30,5 +31,9 @@ if not wrong:
         wrong.append(f"{lying:.0%} of land has lying snow")
     if chance.max() > 100 or not .0005 < (chance >= 50).mean() < .6:
         wrong.append("the chances of snow look wrong")
+    air = np.concatenate([read(f"air/now{k}.bin") for k in range(meta["falling"])] + [read(f"air/day{k}.bin") for k in range(days)])
+    air = np.cumsum(air.reshape(-1, meta["cols"]), 1, dtype="u1").reshape(-1, size)[:, land].astype(int) - 100
+    if air.min() < -85 or air.max() > 58 or not -5 < np.median(air) < 25:
+        wrong.append(f"temperatures run from {air.min()} to {air.max()}")
     print(f"forecast {meta['run'][:10]}, snow lying on {lying:.0%} of land, likely on {(chance >= 50).mean():.0%}")
 sys.exit("Not saved: " + "; ".join(wrong) if wrong else 0)

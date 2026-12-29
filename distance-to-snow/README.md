@@ -100,9 +100,12 @@ Gzipped bytes, one layer after another. Depths and amounts are stored as `20 × 
 - `ground.bin`: grids like `snow.bin` for ordinary ground. New snow in three days, mean temperature (°C + 100), rating now, then rating for each day.
 - `falling.bin`: for each three hours after the `ground` time in `meta.json`, a grid like `snow.bin`'s, then one value per summit. Snowfall in fiftieths of a cm.
 - `seen.bin`: satellite snow, one bit per 0.05° square, 90°N to the equator.
+- `air/nowN.bin`: air temperature at the end of each three hours after the `ground` time, a grid like `snow.bin`'s. `air/dayN.bin`: the low, then the high, of each day. Whole °C + 100, 0 = open sea, each value less the one to its west. Only the file in use is fetched.
+- `detail/ROW_COL.bin`: the close-up map, one file for each 10° square with land (row 0 is 90 to 80°N, column 0 is 180 to 170°W; `detail.txt` says which exist). Heights every 2 km, coasts, borders, lakes, rivers and villages. The format is at the top of `tools/build_detail.py`. Used from zoom 6.
+- `relief.bin`: average height per 0.1° square, for the hill shading further out.
 - `terrain.bin`: highest ground per 0.1° square, ÷35 m.
 
-`tools/build_mountains.py` rebuilds `peaks.bin` and `terrain.bin`; after running it, delete `tools/season.npz` and run the update.
+`tools/build_detail.py` rebuilds `detail/`, `detail.txt` and `relief.bin`. `tools/build_mountains.py` rebuilds `peaks.bin` and `terrain.bin`; after running it, delete `tools/season.npz` and run the update.
 
 ## Credits
 

@@ -203,6 +203,25 @@ def falling(pool, when, cell, rise, land):
     return np.concatenate(out)
 
 
+def temperatures(pool, when, run, land):
+    """Air temperature 2 m above each square's average ground, one file each: at the end of each three hours after
+    `when` (now0, now1...), then the coldest and the mildest of each day (day0, day1...).
+    Whole degrees C + 100, each value less the one to its west."""
+    read = lambda at, step: next(field(b, r) for b in [base(at, step, "oper", "fc")] for r in index(b, {"2t"})) - 273.15
+    soon = list(pool.map(lambda h: read(when, h), SOON))
+    week = np.stack(list(pool.map(lambda h: read(run, h), range(0, DAYS * 24 + 1, 6))))
+    days = [week[d * 4:d * 4 + 5] for d in range(DAYS)]
+    near = land.copy()                                   # the sea is left out, apart from the coast
+    for _ in range(2):
+        near = near | np.roll(near, 1, 1) | np.roll(near, -1, 1)
+        near[1:] |= near[:-1].copy(); near[:-1] |= near[1:].copy()
+
+    def pack8(*grids):
+        b = np.where(near, np.clip(np.rint(np.stack(grids)) + 100, 1, 255), 0).astype("u1")
+        return gzip.compress(np.diff(b, axis=2, prepend=np.zeros((*b.shape[:2], 1), "u1")).astype("u1").tobytes(), 9, mtime=0)
+    return {**{f"air/now{k}.bin": pack8(t) for k, t in enumerate(soon)}, **{f"air/day{k}.bin": pack8(d.min(0), d.max(0)) for k, d in enumerate(days)}}
+
+
 def judge(water, recent):
     """Depth and new snow (cm), then warmest in 2 days, warmest in 3 days and the last day's mean (C)."""
     new = np.minimum(sum(r[0] for r in recent), water)
@@ -344,6 +363,7 @@ def main():
         height[~land] = 255                                          # 255 marks sea
 
         soon = falling(pool, when, cell, rise, land)
+        air = temperatures(pool, when, run, land)
         first, extra = [height, spread(log8(depth), land)], {"mid": [], "high": []}
         before, members, daily = None, None, []
         for day in range(1, DAYS + 1):
@@ -388,13 +408,14 @@ def main():
     meta = {"run": run.isoformat(), "ground": when.isoformat(), "satellite": seen_day.isoformat(), "peaks": len(cell), "falling": len(SOON), "built": now.isoformat(timespec="seconds"),
             "days": [(run + timedelta(d)).strftime("%Y-%m-%d") for d in range(DAYS)],
             "members": len(members), "rows": ROWS, "cols": NX, "step": 0.25, "north": 90, "west": -180}
-    OUT.mkdir(exist_ok=True)
+    (OUT / "air").mkdir(parents=True, exist_ok=True)
     blobs = {"snow.bin": gzip.compress(np.stack(first).tobytes(), 9, mtime=0),
              "amounts.bin": gzip.compress(np.stack(extra["mid"] + extra["high"]).tobytes(), 9, mtime=0),
              "tops.bin": gzip.compress(np.concatenate(peaks).tobytes(), 9, mtime=0),
              "ratings.bin": gzip.compress(np.concatenate(snow_kind).tobytes(), 9, mtime=0),
              "ground.bin": gzip.compress(ground_kind.tobytes(), 9, mtime=0),
              "falling.bin": gzip.compress(soon.tobytes(), 9, mtime=0),
+             **air,
              "seen.bin": gzip.compress(np.packbits(seen).tobytes(), 9, mtime=0),
              "meta.json": json.dumps(meta, indent=1).encode()}
     for name, body in blobs.items():
