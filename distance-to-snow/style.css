@@ -236,6 +236,7 @@ td b{font-weight:800}
 .spot .much{display:flex;align-items:baseline;gap:0.5rem;margin:0.75rem 0 2px;font-size:max(13.5px,1rem);font-weight:700}
 .spot .much b{font-size:3.125rem;font-weight:850;font-stretch:105%;line-height:1;letter-spacing:-.03em;color:var(--big);white-space:nowrap}
 .spot .at{margin:0;font-size:max(13.5px,1rem);font-weight:600}
+.spot .then{margin:2px 0 0;font-size:max(13px,0.938rem);color:var(--soft)}
 .spot p{margin-bottom:4px}
 .spot table{width:100%;border-collapse:collapse;margin:0.625rem 0 0.5rem;font-size:max(12.5px,0.875rem);font-variant-numeric:tabular-nums}
 .spot th{padding:0 0 4px;font-weight:600;color:var(--soft);text-align:right;font-size:max(12.5px,0.8125rem);white-space:nowrap}

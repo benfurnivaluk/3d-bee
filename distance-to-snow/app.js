@@ -803,8 +803,10 @@ function showSpot(spot, lat, lon, sq, q) {
   line(name[0].toUpperCase() + name.slice(1), 'h3');
 
   const height = q ? q.high : groundHeight(sq, lat, lon) ?? (peakAt[i] >= 0 ? peaks[peakAt[i]].ground : snow[i] * 25);
+  // the hill in this square, and whether it is taken as bare, as the panel does when the satellite sees no snow on it
+  const hill = q || (peakAt[i] >= 0 ? peaks[peakAt[i]] : null), bare = !!hill && !lyingOnTop(hill.id);
   // a summit uses its own figures, as the panel does; anywhere else matches the colour of the map
-  const get = (h, v) => q ? { val: v === -1 && h >= q.high && !lyingOnTop(q.id) ? 0 : cellValue(q.cell, h, v), seen: v === -1 && q.sat === true && h >= q.high } : valueAt(lat, lon, h, v, h !== height);
+  const get = (h, v) => q ? { val: v === -1 && bare ? 0 : cellValue(q.cell, h, v), seen: v === -1 && q.sat === true && h >= q.high } : v === -1 && bare && h !== height ? { val: 0 } : valueAt(lat, lon, h, v, h !== height);
   const lying = h => { const { val, seen } = get(h, -1), cm = uncm(val); return { cm: val >= logByte(LYING) ? cm : 0, vague: seen && val <= logByte(LYING) || onlySeen[i] === 1 && val > 0 && val <= logByte(LYING) }; };
   const other = view < 0 ? -2 : view, hasOther = other !== -2 || !!fall3;
   const lyingWord = h => { const l = lying(h); return l.vague ? 'Some' : l.cm ? depthText(l.cm) : 'None'; };
@@ -813,9 +815,15 @@ function showSpot(spot, lat, lon, sq, q) {
   const main = lying(height), top = view === -1 ? (main.vague ? 'Some' : main.cm ? depthText(main.cm) : 'No') : view === -2 ? (second(height) === 'None' ? 'No' : second(height)) : second(height);
   const big = line('', 'p', 'much'), n = line(top.replace(/\u00a0/g, ' '), 'b', '', big);
   n.style.textShadow = settled(view === -1 ? Math.min(1, logByte(main.cm) / logByte(150)) : view === -2 ? Math.min(1, get(height, -2).val / 100) : get(height, view).val / 100);
-  line(view === -1 ? 'snow lying' : view === -2 ? (top === 'No' ? 'snow falling' : 'falling in 3 hours') : `chance ${onDay(view)}`, 'span', '', big);
+  line(view === -1 ? 'snow lying' : view === -2 ? (top === 'No' ? 'snow falling' : 'falling in 3 hours') : 'chance of new snow', 'span', '', big);
   const warm = h => airText(airAt(lat, lon, h, view)), mild = warm(height);
-  line(`${q ? 'On top, at' : 'About'} ${tall(q ? height : Math.round(height / 10) * 10)}${q ? '' : ' high'}${mild ? `, ${mild} ${view < 0 ? 'now' : onDay(view)}` : ''}`, 'p', 'at');
+  // when, and how much: the summit's forecast on it or high on its side, otherwise the ordinary ground's
+  const upper = q || (hill && height > (hill.ground + hill.high) / 2 ? hill : null);
+  if (view >= 0) line(dayTime(upper ? { top: upper.id } : { i }), 'p', 'at');
+  else if (view === -2) line(`${clock(fall3.from)} to ${clock(fall3.to)}`, 'p', 'at');
+  const fresh = view >= 0 && deepOn(view, upper ? upper.id : null, i);
+  const where = `${q ? 'On top, ' : 'About '}${tall(q ? height : Math.round(height / 10) * 10)}${q ? '' : ' high'}`, extra = fresh ? `, ${fresh.replace(/^0\u00a0.*/, 'hardly any')} new` : '';
+  const under = line(where + extra + (mild ? `, ${mild}` : ''), 'p', view === -1 ? 'at' : 'then');
 
   // the hills around: from the lowest ground nearby to the highest top
   let lo = height, hi = height, best = q || null;
@@ -828,15 +836,16 @@ function showSpot(spot, lat, lon, sq, q) {
     const us = units === 'us' ? .3048 : 1, step = [50, 100, 200, 250, 500, 1000, 2000, 5000].find(x => (hi - lo) / us / x <= (innerWidth < 821 ? 3.2 : 4.2)) * us;
     const rows = []; for (let h = Math.ceil((lo + step * .15) / step) * step; h < hi - step * .3; h += step) rows.unshift(h);
     if (rows[rows.length - 1] > lo + step * .5) rows.push(lo);
+    if (mild) under.textContent = where + extra;      // the table has the temperatures
     const t = line('', 'table'), head = line('', 'tr', '', t);
-    for (const x of ['Height', 'Lying', !hasOther ? '' : other === -2 ? 'Falling, 3 h' : `Chance, ${dayName(other, 'short')}`, mild ? '°' + (units === 'us' ? 'F' : 'C') : '']) if (x) line(x, 'th', '', head);
+    for (const x of ['Height', 'Lying', !hasOther ? '' : other === -2 ? 'Falling, 3 h' : 'Chance', mild ? '°' + (units === 'us' ? 'F' : 'C') : '']) if (x) line(x, 'th', '', head);
     for (const h of [hi, ...rows]) { const tr = line('', 'tr', '', t); line(tall(Math.round(h / 10) * 10 === 0 ? 0 : h === hi ? h : Math.round(h / us / 10) * 10 * us), 'td', '', tr); line(lyingWord(h), 'td', lyingWord(h) === 'None' ? 'no' : '', tr); if (hasOther) line(second(h), 'td', /^(None|0%)$/.test(second(h)) ? 'no' : '', tr); if (mild) line(warm(h).replace(/\u00a0°[CF]/, ''), 'td', '', tr); }
     // the lowest height with snow on it
     let from = null; for (let h = lo; h <= hi; h += 10) if (get(h, -1).val >= logByte(LYING)) { from = h; break; }
     const whole = get(hi, -1).val >= logByte(LYING);
-    line(from === null ? (whole ? 'Snow lying only at the very top.' : 'No snow lying at any height here.') : from <= lo + 20 ? 'Snow lying at every height here.' : `Snow lying from about ${tall(Math.round(from / 50) * 50)} up.`, 'p', 'from');
+    line(from === null ? (whole ? 'Snow lying only at the very top.' : bare && topDepth(hill.id) >= LYING ? 'No settled snow, but there may be patches.' : 'No snow lying at any height here.') : from <= lo + 20 ? 'Snow lying at every height here.' : `Snow lying from about ${tall(Math.round(from / 50) * 50)} up.`, 'p', 'from');
     if (!q && best?.name) line(`Highest nearby: ${best.name}.`);
-    if (!q && lat > 1 && !main.cm && valueAt(lat, lon, height, -1, true).val >= logByte(LYING)) line(`The satellite saw no snow on this spot on ${dateOf(meta.satellite)}.`);
+    if (!q && !bare && lat > 1 && !main.cm && valueAt(lat, lon, height, -1, true).val >= logByte(LYING)) line(`The satellite saw no snow on this spot on ${dateOf(meta.satellite)}.`);
   } else {
     if (view !== -1) line(`Snow lying: ${lyingWord(height).toLowerCase()}`);
     if (view === -1 && fall3) line(second(height) === 'None' ? 'Not snowing now, by the forecast.' : `Snowing now: ${second(height)} in 3 hours.`);
@@ -998,9 +1007,6 @@ function render(refit) {
   const hereChance = d => own !== null ? topLayer(1, d, own) : home === null ? null : chance(d, home);
   const depthAt = h => h.top == null ? onlySeen[h.i] ? 'depth unknown' : `${roughly(depth(h.i))} deep` : topDepth(h.top) >= LYING ? `${roughly(topDepth(h.top))} deep` : 'depth unknown';
   const chanceAt = h => { const p = h.top == null ? chance(view, h.i) : topLayer(1, view, h.top); return `${/^(8|11$|18$)/.test(p) ? 'an' : 'a'} ${pct(p)} chance`; };
-  // "Thursday before 6am"
-  const dayTime = h => cap(onDay(view).replace('on ', '')) + hoursSaid(view, h.top, h.i).replace(', mostly', '').replace(', on and off all day', ', on and off');
-  const cap = t => t && t[0].toUpperCase() + t.slice(1);
   const say = h => h.rep ? h.rep.what.toLowerCase() : view === -2 ? `about ${fallText(fallOf(h))}` : view < 0 ? depthAt(h) : chanceAt(h);
   const snowWord = view === -2 ? 'falling snow' : view < 0 ? 'lying snow' : 'likely snow ' + onDay(view);
   const put = (lead, big, unit, what) => { $('lead').textContent = lead; $('far').textContent = big; $('unit').textContent = unit; $('what').textContent = what.replace(/(\d) (m|ft|cm|in|km|miles)\b/g, '$1\u00a0$2'); };
@@ -1208,6 +1214,9 @@ function hoursSaid(d, top, i) {
   if (!day && !h.all && !h.to.getHours()) return `, mostly after ${word(h.from)}`;
   return h.all ? ', on and off all day' : `, mostly between ${word(h.from)} and ${word(h.to)}${day && ` from ${day}`}`;
 }
+const cap = t => t && t[0].toUpperCase() + t.slice(1);
+/* "Thursday before 6am", for a place with a summit's number or a square's */
+const dayTime = h => cap(onDay(view).replace('on ', '')) + hoursSaid(view, h.top, h.i).replace(', mostly', '').replace(', on and off all day', ', on and off');
 /* New snow on a day, in whole cm or inches: the middle forecast to the amount only 1 in 10 beats */
 function deepOn(d, own, home) {
   if (own === null && (home === null || !amounts)) return '';
