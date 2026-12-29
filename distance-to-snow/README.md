@@ -62,6 +62,14 @@ Northern Hemisphere squares with a summit, 28 December 2026: does "snow lying" m
 
 These are for 27 December 2026. A day later the Western US was lower (75% for the average, 86% for the estimate at 1 cm+). Depths have not been checked against mountain stations, and tropical peaks and glaciers are the least reliable.
 
+## The three sections
+
+"On the ground", "Snowing now" and "Forecast" each have their own distance, map and lists (`view` in `app.js` is -1, -2 or a day). The forecast opens on the first day snow is likely at the chosen place.
+
+## Snow in other countries
+
+The list under the nearest snow gives the closest place in each of the five nearest other countries. By road, it only includes countries the road server can reach. Borders are Natural Earth's, to about 10 km.
+
 ## Safety advice
 
 The site shows where snow is and must not read as an invitation to travel, so keep wording neutral. A warning sits beside every answer, with safety advice for driving and walking lower down. It is general advice, written into `index.html`.
@@ -74,6 +82,7 @@ Gzipped bytes, one layer after another. Depths and amounts are stored as `20 × 
 - `amounts.bin`: same grid. Middle amount for each day, then high amount for each day.
 - `peaks.bin`: one summit per line: grid cell, latitude, longitude, height, average ground height, name.
 - `tops.bin`: one value per summit, in that order. Depth, then for each day: chance halfway up, chance on top, middle amount, high amount.
+- `countries.bin`: a line of country codes, then a 0.1° grid from 90N to 60S saying which one each square is in (1 is the first, 0 is none).
 - `ratings.bin`: one value per summit, each at three heights (foot, halfway, top). Depth, new snow in three days, mean temperature (°C + 100) and rating now, then rating for each day. A rating byte is score × 16 + kind of snow (`KINDS` in `app.js`).
 - `ground.bin`: grids like `snow.bin` for ordinary ground. New snow in three days, mean temperature (°C + 100), rating now, then rating for each day.
 - `falling.bin`: for each three hours after the `ground` time in `meta.json`, a grid like `snow.bin`'s, then one value per summit. Snowfall in fiftieths of a cm.

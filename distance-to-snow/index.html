@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Distance to snow</title>
-<meta name="claude:search" content="A world snow map that says how far you are from the nearest snow, mountains included. Pick a town or a peak, or use your location, then see where snow is lying, where it is snowing now, on low ground and on mountains, rated out of five, or the chance of snow on each of the next days. Warns that snow can be dangerous, with safety advice for driving and walking, and does not encourage travel. A winter sky with falling flakes, very large snow-capped type and a snowdrift shaped by the week’s forecast, beside a map where whiter land means more snow and blue dots mean it is snowing. A snow finder, snow tracker and mountain snow forecast.">
+<meta name="claude:search" content="A world snow map that says how far you are from the nearest snow, mountains included. Pick a town or a peak, or use your location, then choose from three sections: snow on the ground, snowing now and the forecast, on low ground and on mountains, rated out of five, or the chance of snow on each of the next days. Lists the nearest snow in other countries too. Warns that snow can be dangerous, with safety advice for driving and walking, and does not encourage travel. A winter sky with falling flakes, very large snow-capped type and a snowdrift shaped by the week’s forecast, beside a map where whiter land means more snow and blue dots mean it is snowing. A snow finder, snow tracker and mountain snow forecast.">
 <meta name="description" content="How far is the nearest snow? Snow on the ground now and the chance of snow for the week ahead, in towns and on mountain tops worldwide.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2312343b'/%3E%3Cpath d='M16 5v22M6.5 10.5l19 11M25.5 10.5l-19 11' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet.css">
@@ -30,6 +30,12 @@
     </div>
     <div id="under"><button id="locate" type="button">Use my location</button><span id="note" role="status"></span></div>
 
+    <div id="views" role="group" aria-label="Snow to show" hidden>
+      <button type="button" data-v="ground">On the ground<b></b></button>
+      <button type="button" data-v="falling">Snowing now<b></b></button>
+      <button type="button" data-v="ahead">Forecast<b></b></button>
+    </div>
+
     <div id="answer" aria-live="polite">
       <div id="top"><p id="lead">Fetching the snow map</p>
         <div id="mode" class="pick" role="group" aria-label="Measure" hidden><button type="button" data-m="line" aria-pressed="true">Straight line</button><button type="button" data-m="road" aria-pressed="false">By road</button></div></div>
@@ -42,13 +48,13 @@
     </div>
 
     <p id="warn"><strong>Snow can be dangerous.</strong> This shows where it is, not that it’s safe to travel. Follow local warnings. <a href="#ready">Snow safety</a></p>
-    <div id="also"></div>
 
     <p id="dayhead"></p>
     <div id="weekrow"><svg id="drift" aria-hidden="true"></svg><div id="days" role="group" aria-label="When"></div></div>
    </div>
 
    <div id="near">
+    <div id="also"></div>
     <section id="heights" hidden>
       <h2 id="heighthead"></h2>
       <div id="hill"><svg id="peak" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><ol id="levels"></ol></div>
@@ -56,7 +62,9 @@
     </section>
     <div id="nextbar"><h2 id="nexthead" hidden></h2>
       <div id="sort" class="pick" role="group" aria-label="Sort" hidden><button type="button" data-s="near" aria-pressed="true">Nearest</button><button type="button" data-s="best" aria-pressed="false">Top rated</button></div></div>
-    <ol id="next"></ol>
+    <ol id="next" class="spots"></ol>
+    <h2 id="abroadhead" hidden></h2>
+    <ol id="abroad" class="spots"></ol>
    </div>
 
     <section id="ready" tabindex="-1">

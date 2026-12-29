@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild data/places.bin and data/map.json. Only needed to refresh town names or borders."""
+"""Rebuild data/places.bin, data/map.json and data/countries.bin. Only needed to refresh town names or borders."""
 import gzip, io, json, urllib.request, zipfile
 from pathlib import Path
 
@@ -56,5 +56,43 @@ def outlines():
     print(len(land), "land rings,", len(borders), "borders")
 
 
-places()
-outlines()
+
+def countries():
+    """Which country each tenth of a degree is in, from 90N to 60S: a line of codes, then a grid of 1-based numbers."""
+    from rasterio.features import rasterize
+    from rasterio.transform import from_origin
+    info = [l.split("\t") for l in get(GEO + "countryInfo.txt").decode().splitlines() if l and l[0] != "#"]
+    iso = {l[2]: l[0] for l in info}
+    named = {"Kosovo": "XK", "N. Cyprus": "CY", "Somaliland": "SO"}
+    t = json.loads(get("https://unpkg.com/world-atlas@2.0.2/countries-10m.json"))
+    (sx, sy), (ox, oy) = t["transform"]["scale"], t["transform"]["translate"]
+    arcs = []
+    for a in t["arcs"]:
+        x = y = 0
+        pts = []
+        for dx, dy in a:
+            x += dx; y += dy
+            pts.append((x * sx + ox, y * sy + oy))
+        arcs.append(pts)
+    ring = lambda ids: [p for k, i in enumerate(ids) for p in (arcs[i] if i >= 0 else arcs[~i][::-1])[1 if k else 0:]]
+    codes, shapes = [], []
+    for g in t["objects"]["countries"]["geometries"]:
+        cc = iso.get(str(g.get("id", "")).zfill(3)) or named.get(g["properties"]["name"])
+        if not cc or not g.get("arcs"):
+            print("skipped", g["properties"]["name"])
+            continue
+        if cc not in codes:
+            codes.append(cc)
+        polys = g["arcs"] if g["type"] == "MultiPolygon" else [g["arcs"]]
+        shapes.append(({"type": "MultiPolygon", "coordinates": [[ring(r) for r in p] for p in polys]}, codes.index(cc) + 1))
+    draw = lambda touched: rasterize(shapes, (1500, 3600), transform=from_origin(-180, 90, .1, .1), all_touched=touched, dtype="uint8")
+    exact, coast = draw(False), draw(True)       # coasts are widened a little, borders are not
+    grid = (exact + coast * (exact == 0)).astype("uint8")
+    (OUT / "countries.bin").write_bytes(gzip.compress("\t".join(codes).encode() + b"\n" + grid.tobytes(), 9, mtime=0))
+    print(len(codes), "countries")
+
+
+if __name__ == "__main__":
+    places()
+    outlines()
+    countries()
