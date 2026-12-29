@@ -96,6 +96,62 @@ function pickFall(all) {
   const from = new Date(Date.parse(meta.ground) + k * 108e5);
   return { ground: all.subarray(k * one, k * one + size()), tops: all.subarray(k * one + size(), (k + 1) * one), from, to: new Date(+from + 108e5) };
 }
+/* ---------- snow reported by airports ---------- */
+/* A person or a sensor at the airport says snow is falling. Only where the host runs _worker.js */
+const STALE = 90;                                  // minutes before a report is too old to call "now"
+let airports = null, reports = [], reportDots = null;
+/* Falling snow in an airport's weather code, in words, or '' */
+function snowCode(wx) {
+  for (const t of wx.split(' ')) {
+    const m = /^([-+]?)(SH|TS|FZ)?((?:RA|DZ|SN|SG|PL|GS|GR|IC|UP)+)$/.exec(t);   // blowing or drifting snow isn't falling
+    if (!m || !/SN|SG/.test(m[3])) continue;
+    const kind = /RA|DZ/.test(m[3]) ? 'rain and snow' : m[2] === 'SH' ? 'snow showers' : m[3] === 'SG' ? 'snow grains' : 'snow';
+    const text = (m[1] === '-' ? 'light ' : m[1] === '+' ? 'heavy ' : '') + kind;
+    return text[0].toUpperCase() + text.slice(1);
+  }
+  return '';
+}
+function readReports(csv) {
+  const [head, ...rows] = csv.split('\n'), col = Object.fromEntries(head.split(',').map((k, i) => [k, i])), out = [];
+  for (const row of rows) {
+    const c = row.replace(/^"(?:[^"]|"")*"/, '').split(','), what = snowCode(c[col.wx_string] || '');
+    const lat = parseFloat(c[col.latitude]), lon = parseFloat(c[col.longitude]), time = new Date(c[col.observation_time]), age = (Date.now() - time) / 6e4;
+    if (!what || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180) || !(age < STALE && age > -10)) continue;
+    out.push({ id: c[col.station_id], lat, lon, time, what, temp: c[col.temp_c] === '' ? null : Math.round(c[col.temp_c]) });
+  }
+  return out;
+}
+async function getReports() {
+  try {
+    const r = await fetch('api/airports');
+    if (!r.ok || /html/.test(r.headers.get('content-type'))) return r.status !== 502;   // no such service here: stop asking
+    airports ??= new Map((await text('airports.bin')).split('\n').map(l => l.split('\t')));
+    reports = readReports(new TextDecoder().decode(await unzip(new Uint8Array(await r.arrayBuffer()))));
+    render();
+  } catch (e) { console.warn('airports:', e); }
+  return false;
+}
+const airportName = r => airports.get(r.id) || nameNear(r.lat, r.lon) || r.id;
+const nearReports = () => reports.filter(r => Date.now() - r.time < STALE * 6e4).map(r => ({ ...r, km: dist(me.lat, me.lon, r.lat, r.lon) })).sort((a, b) => a.km - b.km);
+/* The nearest falling snow: a real report if it is closer than anything in the forecast. An airport within 10 km counts as here */
+function nearestFalling() {
+  const best = hits(FALLS[0]).best, r = nearReports()[0];
+  if (!r || (best && best.km <= r.km)) return best;
+  return { rep: r, i: -1, lat: r.lat, lon: r.lon, km: r.km < 10 ? 0 : r.km };
+}
+const reportText = r => `${r.what} at ${clock(r.time)}${r.temp === null ? '' : `, ${degrees(r.temp)}`}`;
+function drawReports() {
+  reportDots.clearLayers();
+  if (view >= 0) return;
+  for (const r of nearReports()) L.marker([r.lat, r.lon], { icon: L.divIcon({ className: 'report', html: FLAKE.replace('CLS', ''), iconSize: [24, 24] }), title: `${airportName(r)}: ${reportText(r)}`, alt: `Snow reported at ${airportName(r)}` })
+    .on('click', () => showReport(r)).addTo(reportDots);
+}
+function showReport(r) {
+  const box = document.createElement('div');
+  for (const [tag, t] of [['b', airportName(r) + landOf(r)], ['p', reportText(r)], ['p', 'Reported by the airport'], ['p', `${far(dist(me.lat, me.lon, r.lat, r.lon))} from ${me.name} in a straight line`]]) { const e = document.createElement(tag); e.textContent = t; box.append(e); }
+  L.popup({ closeButton: true, offset: [0, -8], autoPanPaddingTopLeft: [10, 10], autoPanPaddingBottomRight: [68, 10] }).setLatLng([r.lat, r.lon]).setContent(box).openOn(map);
+}
+
 /* Work something out as if another view were showing */
 let fallTried = false, dayPicked = false;
 function inView(v, fn) { const keep = view; view = v; try { return fn(); } finally { view = keep; } }
@@ -184,6 +240,7 @@ function nameNear(lat, lon) {
 }
 /* "on Ben Nevis (1,346 m)", "near Morteau" */
 function site(hit) {
+  if (hit.rep) return `at ${airportName(hit.rep)}${landOf(hit)}`;
   if (hit.top == null) return (nameNear(hit.lat, hit.lon) || 'far from any town') + landOf(hit);
   const q = peaks[hit.top];
   return (q.name ? `on ${q.name} (${tall(q.high)})` : `on a ${tall(q.high)} top ${nameNear(q.lat, q.lon)}`.trim()) + landOf(q);
@@ -246,6 +303,8 @@ function candidates() {
     if (out.every(o => dist(o.lat, o.lon, c.lat, c.lon) >= gap)) out.push(c);
   }
   for (const c of outside(snowy())) if (!out.includes(c)) out.push(c);
+  const real = view === -2 && nearestFalling();
+  if (real?.rep) out.push(real);
   return out;
 }
 /* Snow the satellite has seen: true or false, or null where it has no map */
@@ -521,7 +580,7 @@ function popup(e) {
     b.type = 'button';
     b.onclick = () => { map.closePopup(); setPlace({ lat, lon: lng, name: near ? near.replace(/^near /, '') : 'This spot' }); };
   }
-  L.popup({ closeButton: true }).setLatLng(e.latlng).setContent(box).openOn(map);
+  L.popup({ closeButton: true, autoPanPaddingTopLeft: [10, 10], autoPanPaddingBottomRight: [68, 10] }).setLatLng(e.latlng).setContent(box).openOn(map);
 }
 
 /* ---------- panel ---------- */
@@ -583,7 +642,7 @@ let week = [], weather = .3, flakes = [], falling = 0;
 /* 0 to 1: how much snow the big word is about, by depth lying or chance */
 function shownSnow(hit) {
   if (!hit) return 0;
-  if (view === -2) return Math.min(1, .3 + fallOf(hit) / 3);
+  if (view === -2) return hit.rep ? .6 : Math.min(1, .3 + fallOf(hit) / 3);
   if (view >= 0) return (hit.top == null ? chance(view, hit.i) : topLayer(1, view, hit.top)) / 100;
   return Math.min(1, logByte(hit.top == null ? depth(hit.i) : Math.max(1, topDepth(hit.top))) / logByte(150));
 }
@@ -637,7 +696,7 @@ new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; if (onScreen) s
 /* Size the big word to fill the line, changing the width of the letters before their height */
 function fit() {
   const el = $('far'), row = $('hero'), chars = el.textContent.length;
-  const spare = ($('unit').textContent ? $('unit').offsetWidth + 12 : 0) + ($('arrow').hidden ? 0 : $('arrow').getBoundingClientRect().width + 16);
+  const spare = ($('unit').textContent ? $('unit').offsetWidth + 12 : 0) + ($('arrow').hasAttribute('hidden') ? 0 : parseFloat(getComputedStyle($('arrow')).width) * 1.3 + 18);   // room to turn
   el.style.fontStretch = chars <= 2 ? '125%' : chars === 3 ? '112%' : chars === 4 ? '100%' : '72%';
   el.style.fontSize = '100px';
   const px = Math.min(100 * (row.clientWidth - spare - 4) / el.offsetWidth, innerWidth > 820 ? Math.min(230, innerHeight * .27) : 170);
@@ -654,7 +713,7 @@ function forecastDay() {
 /* The three sections, each with its own distance */
 function drawViews() {
   const day = view >= 0 ? view : forecastDay();
-  const best = { ground: hits.bind(null, LYING), falling: hits.bind(null, FALLS[0]), ahead: hits.bind(null, LIKELY) }, at = { ground: -1, falling: -2, ahead: day };
+  const best = { ground: hits.bind(null, LYING), falling: () => ({ best: nearestFalling() }), ahead: hits.bind(null, LIKELY) }, at = { ground: -1, falling: -2, ahead: day };
   for (const b of $('views').children) {
     const v = b.dataset.v, off = v === 'falling' ? !fall3 : v === 'ahead' ? !days.length : false;
     b.disabled = off;
@@ -668,13 +727,13 @@ function drawViews() {
 
 function render(refit) {
   if (!me || !snow) return;
-  const best = hits(view === -2 ? FALLS[0] : view < 0 ? LYING : LIKELY).best, hit = picked || best;
+  const best = view === -2 ? nearestFalling() : hits(view < 0 ? LYING : LIKELY).best, hit = picked || best;
   const home = cellAt(me.lat, me.lon), own = me.top ?? null, peak = localTop(me);
   const fresh = Date.now() - Date.parse(meta.ground) < 36 * 36e5;
   const hereChance = d => own !== null ? topLayer(1, d, own) : home === null ? null : chance(d, home);
   const depthAt = h => h.top == null ? onlySeen[h.i] ? 'depth unknown' : `${roughly(depth(h.i))} deep` : topDepth(h.top) >= LYING ? `${roughly(topDepth(h.top))} deep` : 'depth unknown';
   const chanceAt = h => { const p = h.top == null ? chance(view, h.i) : topLayer(1, view, h.top); return `${/^(8|11$|18$)/.test(p) ? 'an' : 'a'} ${pct(p)} chance`; };
-  const say = h => view === -2 ? `about ${fallText(fallOf(h))}` : view < 0 ? depthAt(h) : chanceAt(h);
+  const say = h => h.rep ? h.rep.what.toLowerCase() : view === -2 ? `about ${fallText(fallOf(h))}` : view < 0 ? depthAt(h) : chanceAt(h);
   const snowWord = view === -2 ? 'falling snow' : view < 0 ? 'lying snow' : 'likely snow ' + onDay(view);
   const put = (lead, big, unit, what) => { $('lead').textContent = lead; $('far').textContent = big; $('unit').textContent = unit; $('what').textContent = what.replace(/(\d) (m|ft|cm|in|km|miles)\b/g, '$1\u00a0$2'); };
 
@@ -689,7 +748,7 @@ function render(refit) {
   drawViews();
   $('arrow').toggleAttribute('hidden', !hit || !hit.km);
   if (!hit) put(view < 0 ? 'has snow' : 'can expect snow', 'Nowhere', '', view < 0 ? 'near it on the map.' : `near it ${onDay(view)}.`);
-  else if (!hit.km) put(view === -2 ? 'is getting' : view < 0 ? 'has' : 'will probably get', 'Snow', '', view === -2 ? `right now, ${say(hit)}.` : view < 0 ? `on the ground, ${depthAt(hit)}.` : `${onDay(view)}, with ${chanceAt(hit)}.`);
+  else if (!hit.km) put(view === -2 ? 'is getting' : view < 0 ? 'has' : 'will probably get', 'Snow', '', view === -2 ? `right now, ${hit.rep ? `${hit.rep.what.toLowerCase()} at ${airportName(hit.rep)}` : say(hit)}.` : view < 0 ? `on the ground, ${depthAt(hit)}.` : `${onDay(view)}, with ${chanceAt(hit)}.`);
   else if (road) {
     const f = split(road.km);
     $('arrow').style.transform = `rotate(${bearing(me.lat, me.lon, road.lat, road.lon)}deg)`;
@@ -708,7 +767,8 @@ function render(refit) {
     if (road.top != null || road.walk > 10) notes.push(road.walk < 1 ? 'The road runs close to the top.' : `The road ends ${walked(road.walk)} short of the ${road.top != null ? 'top' : 'snow'}.`);
   }
   if (view === -1 && !fresh) notes.push(`Snow depths are from ${dateOf(meta.ground)}.`);
-  if (view === -2) notes.push(`Snowing now by the forecast for ${clock(fall3.from)} to ${clock(fall3.to)}.`);
+  if (shown?.rep) notes.push(`Reported by the airport at ${clock(shown.rep.time)}.`);
+  else if (view === -2) notes.push(`Snowing now by the forecast for ${clock(fall3.from)} to ${clock(fall3.to)}.`);
   if (shown && view === -1 && shown.top != null && peaks[shown.top].sat === false) notes.push(`Estimated from this season’s weather: the satellite hadn’t picked it up on ${dateOf(meta.satellite)}.`);
   $('other').textContent = notes.join(' ');
   $('roadnote').hidden = !byRoad || !canDrive;
@@ -724,35 +784,46 @@ function render(refit) {
   if (rated) $('rate').innerHTML = `${flakesOf(rated.score)}<span>${rated.kind}</span>`;
   drawHeights(shown);
   // the rest of the picture: ordinary ground beside mountains, and other countries
-  const homeland = countryAt(me.lat, me.lon), pool = roadState || snowy(), foreign = outside(pool);
+  const homeland = countryAt(me.lat, me.lon), pool = (roadState || snowy()).filter(c => !c.rep), foreign = outside(pool);
   const el = (tag, text) => { const e = document.createElement(tag); e.textContent = text; return e; };
-  const row = (title, c, detail, go) => {
+  const row = (title, c, detail, go, name) => {
     const b = el('button', ''), low = c.top == null, f = split(c.km);
-    const place = !c.km ? me.name : !low && peaks[c.top].name ? peaks[c.top].name : nameNear(c.lat, c.lon) || 'remote ground';
+    const place = name || (!c.km ? me.name : !low && peaks[c.top].name ? peaks[c.top].name : nameNear(c.lat, c.lon) || 'remote ground');
     const land = c.km ? landOf(c) : '';
-    const num = el('b', !c.km ? 'Here' : (f.under ? '<' : '') + f.text), text = el('span', place[0].toUpperCase() + place.slice(1) + land), mark = scoreOf(c);
+    const num = el('b', !c.km ? 'Here' : (f.under ? '<' : '') + f.text), text = el('span', place[0].toUpperCase() + place.slice(1) + land), mark = name ? null : scoreOf(c);
     if (c.km) num.append(el('i', f.unit));
     b.type = 'button'; text.className = 'say'; text.append(el('small', detail));
     if (mark) text.insertAdjacentHTML('beforeend', flakesOf(mark.score));
     b.append(el('em', title), num, text);
-    b.onclick = () => { roadFailed = false; map.closePopup(); go(); $('answer').scrollIntoView({ block: 'nearest' }); };
+    b.onclick = () => { roadFailed = false; map.closePopup(); go(); if (!name) $('answer').scrollIntoView({ block: 'nearest' }); };
     return b;
   };
   const rows = [];
-  const wantLow = shown?.top != null, twin = !shown ? null : (roadState || snowy()).find(c => (c.top == null) === wantLow && c.km > 1);
-  if (twin) rows.push(row(`${view === -2 ? 'Falling' : view < 0 ? 'Lying' : 'Likely'} ${wantLow ? 'on lower ground' : 'on a mountain'}${road ? ', by road' : ''}`, twin, say(twin), () => { picked = twin; render(true); }));
+  const wantLow = shown?.top != null, twin = !shown ? null : pool.find(c => (shown.rep || (c.top == null) === wantLow) && c.km > 1);
+  if (twin) rows.push(row(`${view === -2 ? 'Falling' : view < 0 ? 'Lying' : 'Likely'}${shown.rep ? ', by the forecast' : wantLow ? ' on lower ground' : ' on a mountain'}${road ? ', by road' : ''}`, twin, say(twin), () => { picked = twin; render(true); }));
   // the nearest snow in another country, unless one is already named above
   if (foreign.length && ![shown, twin].some(c => c?.km && countryAt(c.lat, c.lon) !== homeland)) rows.push(row(`${view === -2 ? 'Falling' : view < 0 ? 'Lying' : 'Likely'} outside ${theLand(homeland)}${road ? ', by road' : ''}`, foreign[0], say(foreign[0]), () => { picked = foreign[0]; render(true); }));
+  const seenFalling = view === -2 ? nearReports() : [];
+  const go = r => () => { const box = L.latLngBounds([[me.lat, me.lon], [r.lat, r.lon]]); map.fitBounds(box, { padding: [70, 90], maxZoom: 8, animate: false }); showReport(r); $('mapwrap').scrollIntoView({ block: 'nearest' }); };
+  if (seenFalling.length && !shown?.rep) rows.unshift(row(`Reported by an airport${byRoad ? ', in a straight line' : ''}`, seenFalling[0], reportText(seenFalling[0]), go(seenFalling[0]), airportName(seenFalling[0])));
   $('also').replaceChildren(...rows);
+  $('reporthead').hidden = !seenFalling.length;
+  $('reports').replaceChildren(...seenFalling.slice(0, 5).map(r => {
+    const li = el('li', ''), b = el('button', ''), f = split(r.km), n = el('b', (f.under ? '<' : '') + f.text), t = el('span', airportName(r) + landOf(r));
+    n.append(el('i', f.unit === 'miles' ? 'mi' : 'km')); t.append(el('small', reportText(r)));
+    b.type = 'button'; b.append(n, t); b.onclick = go(r); li.append(b);
+    return li;
+  }));
+  drawReports();
   $('sort').hidden = !ratings || view === -2;
   for (const b of $('sort').children) b.setAttribute('aria-pressed', (b.dataset.s === 'best') === sortBest);
   const same = (a, b) => !!a && !!b && a.top === b.top && a.i === b.i;
   const byBest = sortBest && ratings && view !== -2, list = byBest ? bestList(pool) : shortList(pool);
   // far-off places that the list of other countries shows anyway
   while (!byBest && list.length > 3 && foreign.some(c => same(c, list.at(-1)))) list.pop();
-  if (shown?.km && (!byBest || picked) && ![...list, ...foreign].some(c => same(c, shown))) list.push(road || snowy().find(c => same(c, shown)) || shown);
+  if (shown?.km && !shown.rep && (!byBest || picked) && ![...list, ...foreign].some(c => same(c, shown))) list.push(road || snowy().find(c => same(c, shown)) || shown);
   if (!byBest) list.sort((a, b) => a.km - b.km);
-  $('nexthead').textContent = `${byBest ? 'Top rated snow' : view === -2 ? 'Nearest falling snow' : best && !best.km ? 'More snow nearby' : view < 0 ? 'Nearest lying snow' : 'Nearest snow'}${view < 0 ? '' : ' ' + onDay(view)}${road ? ', by road' : ''}`;
+  $('nexthead').textContent = `${byBest ? 'Top rated snow' : view === -2 ? 'Nearest by the forecast' : best && !best.km ? 'More snow nearby' : view < 0 ? 'Nearest lying snow' : 'Nearest snow'}${view < 0 ? '' : ' ' + onDay(view)}${road ? ', by road' : ''}`;
   $('nexthead').hidden = !list.length;
   const item = c => {
     const li = document.createElement('li'), b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'), d = document.createElement('small');
@@ -810,7 +881,7 @@ function render(refit) {
 
   const cuts = view === -2 ? FALLS.map(c => units === 'us' ? (c / 2.54).toFixed(1) : c) : view < 0 ? DEEP.map(c => units === 'us' ? Math.max(1, Math.round(c / 2.54)) : c) : CHANCE;
   if (view === -1 && units === 'us') cuts[0] = '½';
-  $('legend').innerHTML = `${view === -2 ? `Snowing now, ${units === 'us' ? 'inches' : 'cm'} in 3 hours` : view < 0 ? `Snow lying, ${units === 'us' ? 'inches' : 'cm'}, tops included` : `Chance of snow ${onDay(view)}, tops included`}<div>${[['0', BARE], ...cuts.map((c, k) => [c, TONES[k]])].map(([t, c]) => `<span><i style="background:rgb(${c})"></i>${t}${view < 0 ? '' : '%'}</span>`).join('')}</div>${view === -1 && fall3 ? '<p><i></i>Snowing now</p>' : ''}`;
+  $('legend').innerHTML = `${view === -2 ? `Snowing now, ${units === 'us' ? 'inches' : 'cm'} in 3 hours` : view < 0 ? `Snow lying, ${units === 'us' ? 'inches' : 'cm'}, tops included` : `Chance of snow ${onDay(view)}, tops included`}<div>${[['0', BARE], ...cuts.map((c, k) => [c, TONES[k]])].map(([t, c]) => `<span><i style="background:rgb(${c})"></i>${t}${view < 0 ? '' : '%'}</span>`).join('')}</div>${view === -1 && fall3 ? '<p><i></i>Snowing now, by the forecast</p>' : ''}${view < 0 && reports.length ? `<p>${FLAKE.replace('CLS', 'key')}Snow reported by an airport</p>` : ''}`;
 
   const box = drawRoute(road || hit, road);
   for (const c of [...list, ...foreign]) if (!same(c, shown)) L.circleMarker([c.lat, c.lon], { radius: 5, color: '#0c2a3b', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(route);
@@ -925,6 +996,9 @@ async function load(name) {
   const r = await fetch('data/' + name);
   if (!r.ok) throw new Error(`${name}: ${r.status}`);
   const b = new Uint8Array(await r.arrayBuffer());
+  return unzip(b);
+}
+async function unzip(b) {
   if (b[0] !== 0x1f || b[1] !== 0x8b) return b;      // the host already unzipped it
   return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }
@@ -991,7 +1065,7 @@ async function start() {
   map = L.map('map', { minZoom: 2, maxZoom: 9, attributionControl: false, zoomControl: false, maxBounds: [[-85, -540], [85, 540]], worldCopyJump: true }).setView([54, -2], 5);
   L.control.zoom({ position: 'topright' }).addTo(map);
   tiles = new SnowTiles({ minZoom: 2, maxZoom: 9 }).addTo(map);
-  towns = L.layerGroup().addTo(map); route = L.layerGroup().addTo(map);
+  towns = L.layerGroup().addTo(map); route = L.layerGroup().addTo(map); reportDots = L.layerGroup().addTo(map);
   map.on('moveend resize', drawTowns); map.on('click', popup);
   firstPlace();
   if (!days.length) $('note').textContent = expired();
@@ -1001,6 +1075,8 @@ async function start() {
   Promise.all([load('ratings.bin'), load('ground.bin')]).then(([r, g]) => {
     if (r.length === peaks.length * 3 * (4 + meta.days.length) && g.length === size() * (3 + meta.days.length)) { ratings = r; ground = g; render(); }
   }).catch(e => console.warn('ratings:', e));
+  // live reports: asked for again every five minutes while the page is being looked at
+  getReports().then(none => { if (!none) setInterval(() => { if (!document.hidden) getReports(); }, 3e5); });
   const extra = await load('amounts.bin').catch(() => null);
   if (extra && extra.length === size() * 2 * meta.days.length) { amounts = extra; render(); }
 }

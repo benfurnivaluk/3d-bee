@@ -61,8 +61,8 @@ option{background:var(--bg);color:var(--ink)}
 #roadnote[hidden]{display:none}
 #hero{display:flex;align-items:flex-end;gap:12px;margin:0;height:auto}
 #far{flex:none;font-weight:900;line-height:.78;letter-spacing:-.035em;padding:.07em 0 .1em;margin-left:-.03em;white-space:nowrap;font-feature-settings:"lnum";color:var(--big)}
-#unit{font-size:clamp(20px,2vw,28px);font-weight:800;line-height:1;padding-bottom:12px}
-#arrow{width:clamp(34px,4vw,52px);flex:none;fill:var(--accent);margin:0 0 10px auto;transition:transform .4s}
+#unit{flex:none;font-size:clamp(20px,2vw,28px);font-weight:800;line-height:1;padding-bottom:12px}
+#arrow{width:clamp(34px,4vw,52px);flex:none;fill:var(--accent);margin:0 6px 10px auto;transition:transform .4s}
 #arrow[hidden]{display:none}
 #other{color:var(--soft);font-size:17px;line-height:1.35;margin:12px 0 0;text-wrap:pretty}
 #other:empty{display:none}
@@ -92,7 +92,7 @@ option{background:var(--bg);color:var(--ink)}
 
 #nextbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;column-gap:16px;margin:26px 0 6px}
 #nexthead{margin:0}
-#abroadhead{margin:28px 0 8px}
+#abroadhead,#reporthead{margin:28px 0 8px}
 .spots:empty{display:none}
 .flakes{display:inline-flex;gap:2px;vertical-align:-3px;white-space:nowrap}
 .flakes svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
@@ -194,3 +194,8 @@ td b{font-weight:800}
 #ready li{font-size:16px;line-height:1.4;margin:0 0 7px}
 #ready li::marker{color:var(--accent)}
 #ready p{font-size:15px;line-height:1.45;color:var(--soft);margin:12px 0 0}
+
+/* ---------- airport reports ---------- */
+.report{display:grid;place-items:center;border-radius:50%;background:#fff;border:2px solid #0a5ea8;color:#0a5ea8;cursor:pointer}
+.report svg,#legend svg.key{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;flex:none}
+#legend svg.key{box-sizing:content-box;width:13px;height:13px;padding:3px;margin:0 5px;border-radius:50%;background:#fff;border:2px solid #0a5ea8;color:#0a5ea8}

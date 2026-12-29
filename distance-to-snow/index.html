@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Distance to snow</title>
-<meta name="claude:search" content="A world snow map that says how far you are from the nearest snow, mountains included. Pick a town or a peak, or use your location, then choose from three sections: snow on the ground, snowing now and the forecast, on low ground and on mountains, rated out of five, or the chance of snow on each of the next days. Lists the nearest snow in other countries too. Warns that snow can be dangerous, with safety advice for driving and walking, and does not encourage travel. A winter sky with falling flakes, very large snow-capped type and a snowdrift shaped by the week’s forecast, beside a map where whiter land means more snow and blue dots mean it is snowing. A snow finder, snow tracker and mountain snow forecast.">
+<meta name="claude:search" content="A world snow map that says how far you are from the nearest snow, mountains included. Pick a town or a peak, or use your location, then choose from three sections: snow on the ground, snowing now and the forecast, with real snow reports from airports, on low ground and on mountains, rated out of five, or the chance of snow on each of the next days. Lists the nearest snow in other countries too. Warns that snow can be dangerous, with safety advice for driving and walking, and does not encourage travel. A winter sky with falling flakes, very large snow-capped type and a snowdrift shaped by the week’s forecast, beside a map where whiter land means more snow and blue dots mean it is snowing. A snow finder, snow tracker and mountain snow forecast.">
 <meta name="description" content="How far is the nearest snow? Snow on the ground now and the chance of snow for the week ahead, in towns and on mountain tops worldwide.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2312343b'/%3E%3Cpath d='M16 5v22M6.5 10.5l19 11M25.5 10.5l-19 11' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet.css">
@@ -63,6 +63,8 @@
     <div id="nextbar"><h2 id="nexthead" hidden></h2>
       <div id="sort" class="pick" role="group" aria-label="Sort" hidden><button type="button" data-s="near" aria-pressed="true">Nearest</button><button type="button" data-s="best" aria-pressed="false">Top rated</button></div></div>
     <ol id="next" class="spots"></ol>
+    <h2 id="reporthead" hidden>Reported by airports</h2>
+    <ol id="reports" class="spots"></ol>
     <h2 id="abroadhead" hidden></h2>
     <ol id="abroad" class="spots"></ol>
    </div>
@@ -115,12 +117,13 @@
       <p>Snow lying on the tops is a running total of this season’s snowfall and melting. It is an estimate: wind, avalanches and shade are left out, so depths can be well off, most of all on tropical peaks and glaciers.</p>
       <p>North of the equator it is checked against the daily US satellite snow map, which is about 1 km sharp. Where the satellite sees bare ground, a top only counts with an estimated 20 cm or more, and is marked “estimated”. When this was tested on 28 December 2026, the estimate and the satellite agreed on 9 in 10 mountain squares.</p>
       <p>“Snowing now” is ECMWF’s newest single forecast for the current three hours, counting anywhere due at least 0.2 cm. It is a forecast, not a radar or a weather station, so light showers can be missed or misplaced.</p>
+      <p>“Reported by an airport” is a real observation: a person or a sensor at an airport says snow is falling. Reports are collected every few minutes and dropped after 90. Few airports are in the mountains, so most mountain snow is only in the forecast.</p>
       <p>Snow on the ground, away from summits, is the weather centre’s measured average for each square. In flat country, squares where the satellite sees snow but the average shows none are added, with the depth unknown.</p>
       <p>Lower hills between a summit and its valley can hold snow too, so the nearest snow may be a little closer than shown. </p>
       <p>“By road” compares the driving distance to up to 45 snowy places around you and picks the shortest. Driving times ignore traffic, snow and winter road closures, so check locally before you set off.</p>
       <p>Your location stays in this browser unless you choose “By road”. That sends it, rounded to about 1 km, to a routing server run by FOSSGIS, which logs requests. The Google Maps link sends it to Google, only if you open it. Don’t use this page for avalanche or mountain safety decisions.</p>
       <p id="stamp"></p>
-      <p>Contains modified <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF open data</a> and <a href="https://www.geonames.org/">GeoNames</a> places, both <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Satellite snow: <a href="https://nsidc.org/data/g02156">US National Ice Center, IMS</a>. Heights: USGS GMTED2010. Outlines: Natural Earth.</p>
+      <p>Contains modified <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF open data</a> and <a href="https://www.geonames.org/">GeoNames</a> places, both <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Satellite snow: <a href="https://nsidc.org/data/g02156">US National Ice Center, IMS</a>. Airport reports: <a href="https://aviationweather.gov/">US Aviation Weather Center</a>. Heights: USGS GMTED2010. Outlines: Natural Earth.</p>
     </details>
   </section>
 

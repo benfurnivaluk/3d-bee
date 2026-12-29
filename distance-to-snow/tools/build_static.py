@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild data/places.bin, data/map.json and data/countries.bin. Only needed to refresh town names or borders."""
+"""Rebuild data/places.bin, data/map.json, data/countries.bin and data/airports.bin. Only needed to refresh town names or borders."""
 import gzip, io, json, urllib.request, zipfile
 from pathlib import Path
 
@@ -92,7 +92,17 @@ def countries():
     print(len(codes), "countries")
 
 
+def airports():
+    """Names of the airports that send weather reports: code, name."""
+    raw = json.loads(gzip.decompress(get("https://aviationweather.gov/data/cache/stations.cache.json.gz")))
+    full = lambda n: n.split(",")[0].strip().replace("Arpt", "Airport").replace("Intl", "International")
+    rows = sorted({s["icaoId"]: full(s["site"]) for s in raw if s["icaoId"] and s["site"] and "METAR" in s["siteType"]}.items())
+    (OUT / "airports.bin").write_bytes(gzip.compress("\n".join("\t".join(r) for r in rows).encode(), 9, mtime=0))
+    print(len(rows), "airports")
+
+
 if __name__ == "__main__":
     places()
     outlines()
     countries()
+    airports()
