@@ -1562,6 +1562,7 @@ async function start() {
   const lang = navigator.language || '';
   units = store.get('units') || (/-US$/.test(lang) ? 'us' : /-GB$/.test(lang) ? 'mi' : 'km');
   $('units').value = units;
+  const falling = load('falling.bin').catch(e => console.warn('falling:', e));
   try {
     await readData();
   } catch (e) {
@@ -1589,13 +1590,17 @@ async function start() {
     $('legend').classList.toggle('under', $('mapwrap').classList.contains('open') && !!card && card.left < key.right && card.right > key.left && card.top < key.bottom && card.bottom > key.top);
   };
   map.on('popupopen popupclose move moveend', clear);
+  // opens on the snow falling now, or on the ground if that can't be had soon. A page about a place links to its snow on the ground
+  const useFall = f => { fall3 = f ? pickFall(f) : null; fallTried = true; };
+  await Promise.race([falling.then(useFall), new Promise(r => setTimeout(r, 3000))]);
+  if (fall3 && !linked) view = -2;
   firstPlace();
   if (!days.length) $('note').textContent = expired();
   if (asked) useAnswer(asked);
 
   load('relief.bin').then(q => { relief = unroll(q, 3600); tiles.redraw(); }).catch(e => console.warn('hills:', e));
   isDark.addEventListener('change', () => { tiles.redraw(); render(); });
-  load('falling.bin').then(f => { fall3 = pickFall(f); if (fall3) tiles.redraw(); }).catch(e => console.warn('falling:', e)).then(() => { fallTried = true; render(); });
+  if (!fallTried) falling.then(() => { if (fall3) tiles.redraw(); render(); });
   Promise.all([load('ratings.bin'), load('ground.bin')]).then(([r, g]) => {
     if (r.length === peaks.length * 3 * (4 + meta.days.length) && g.length === size() * (3 + meta.days.length)) { ratings = r; ground = g; render(); }
   }).catch(e => console.warn('ratings:', e));
