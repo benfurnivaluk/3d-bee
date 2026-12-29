@@ -21,7 +21,7 @@ pip install -r tools/requirements.txt
 python tools/update_snow.py
 ```
 
-It reads about 1.5 GB and takes a minute or two. It also updates `tools/season.npz`, the running snow total for each summit: keep that file between runs (without it, the script replays the last 240 days, which adds about half a minute). That day's forecast is usually complete by about 09:00 UTC; before then the script uses the previous day's. If nobody runs it, the site drops days as they pass, shows the date of the snow depth in place of "Lying now", and says when the forecast has run out.
+It reads about 1.5 GB and takes a minute or two. It also updates `tools/season.npz`, the running snow total for each summit: keep that file between runs (without it, the script replays the last 240 days, which adds about half a minute). That day's forecast is usually complete by about 09:00 UTC; before then, or while mirrors are still filling, the script uses the previous day's. If nobody runs it, the site drops days as they pass, shows the date of the snow depth in place of "Lying now", and says when the forecast has run out.
 
 `tools/build_static.py` rebuilds town names and outlines. It is rarely needed.
 
@@ -29,12 +29,14 @@ It reads about 1.5 GB and takes a minute or two. It also updates `tools/season.n
 
 | Shown | Source |
 | --- | --- |
+| Snowing now | ECMWF's newest single forecast (not the ensemble) for the current three hours: 0.2 cm or more. Covers 48 hours, so it disappears if the data isn't refreshed. |
 | Snow lying, low ground | ECMWF analysis: water content ÷ snow density. 1 cm or more counts. |
+| Snow the average misses | Flat squares with no lying snow in the analysis count if IMS sees snow in a fifth of them. Depth shown as unknown. |
 | Snow lying, tops | Season's snowfall minus melt at summit height, assuming settled snow is 30% water and snow under three days old 14%. Counts if the IMS satellite map shows snow within a few km; otherwise needs 20 cm (5 cm south of the equator, where there is no satellite map). |
 | Chance of snow, low ground | Share of ECMWF's 50 ensemble runs with at least 1 cm of new snow that day (UTC) |
 | Chance of snow, tops | The same, with each six hours of rain and snow split again at summit temperature (6.5 °C colder per 1,000 m) |
 | Amounts | Middle run and 90th percentile run, taking 1 mm of water as 1 cm of snow |
-| Rating | 0 to 5 at the foot, halfway and top of each mountain, from depth, new snow in three days and warmth in two. The points are in `rate()` in `tools/update_snow.py`. |
+| Rating | 0 to 5 on the ground everywhere, and at the foot, halfway and top of each mountain, from depth, new snow in three days and warmth in two. The points are in `rate()` in `tools/update_snow.py`. |
 | "Likely" | 50% or more |
 | Distance | Great circle to the nearest qualifying summit, or centre of a 0.25° land square, whichever is closer |
 
@@ -58,7 +60,7 @@ Northern Hemisphere squares with a summit, 28 December 2026: does "snow lying" m
 | Western US | 80% | 82% (88% at 1 cm+) |
 | All | 93% | 92% (94% at 1 cm+) |
 
-It is one day's test. Depths have not been checked against mountain stations, and tropical peaks and glaciers are the least reliable.
+These are for 27 December 2026. A day later the Western US was lower (75% for the average, 86% for the estimate at 1 cm+). Depths have not been checked against mountain stations, and tropical peaks and glaciers are the least reliable.
 
 ## Data files
 
@@ -69,6 +71,8 @@ Gzipped bytes, one layer after another. Depths and amounts are stored as `20 × 
 - `peaks.bin`: one summit per line: grid cell, latitude, longitude, height, average ground height, name.
 - `tops.bin`: one value per summit, in that order. Depth, then for each day: chance halfway up, chance on top, middle amount, high amount.
 - `ratings.bin`: one value per summit, each at three heights (foot, halfway, top). Depth, new snow in three days, mean temperature (°C + 100) and rating now, then rating for each day. A rating byte is score × 16 + kind of snow (`KINDS` in `app.js`).
+- `ground.bin`: grids like `snow.bin` for ordinary ground. New snow in three days, mean temperature (°C + 100), rating now, then rating for each day.
+- `falling.bin`: for each three hours after the `ground` time in `meta.json`, a grid like `snow.bin`'s, then one value per summit. Snowfall in fiftieths of a cm.
 - `seen.bin`: satellite snow, one bit per 0.05° square, 90°N to the equator.
 - `terrain.bin`: highest ground per 0.1° square, ÷35 m.
 

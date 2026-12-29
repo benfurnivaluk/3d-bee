@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Distance to snow</title>
-<meta name="claude:search" content="A world snow map that says how far you are from the nearest snow, mountains included. Pick a town or a peak, or use your location, then see snow lying now or the chance of snow on each of the next seven days. A winter sky with falling flakes, very large snow-capped type and a snowdrift shaped by the week’s forecast, beside a map where whiter land means more snow. A snow finder, snow tracker and mountain snow forecast.">
+<meta name="claude:search" content="A world snow map that says how far you are from the nearest snow, mountains included. Pick a town or a peak, or use your location, then see where snow is lying, where it is snowing now, on low ground and on mountains, rated out of five, or the chance of snow on each of the next days. A winter sky with falling flakes, very large snow-capped type and a snowdrift shaped by the week’s forecast, beside a map where whiter land means more snow and blue dots mean it is snowing. A snow finder, snow tracker and mountain snow forecast.">
 <meta name="description" content="How far is the nearest snow? Snow on the ground now and the chance of snow for the week ahead, in towns and on mountain tops worldwide.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2312343b'/%3E%3Cpath d='M16 5v22M6.5 10.5l19 11M25.5 10.5l-19 11' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet.css">
@@ -41,6 +41,8 @@
       <p id="roadnote" hidden>Your place, to about 1 km, goes to <a href="https://routing.openstreetmap.de/about.html">FOSSGIS routing</a>. Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, routed by <a href="https://project-osrm.org/">OSRM</a>. <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a></p>
     </div>
 
+    <div id="also"></div>
+
     <p id="dayhead"></p>
     <div id="weekrow"><svg id="drift" aria-hidden="true"></svg><div id="days" role="group" aria-label="When"></div></div>
    </div>
@@ -67,7 +69,7 @@
       </table>
       <p>Chance of at least <span id="onecm">1 cm</span> of new snow, then how much: the middle forecast, and the amount only 1 in 10 beats.</p>
       <h2>How snow is rated</h2>
-      <p>Each mountain is rated out of 5 at its foot, halfway up and at the top. Depth earns up to 2 points (10, 30 and 60 cm), new snow in the last three days up to 1.5 (5, 10 and 20 cm), and cold over the last two days up to 1.5 (never above 2, 0 or −3 °C). The total is rounded. Thin cover and wet snow can’t score above 2, or refrozen snow above 3.</p>
+      <p>Snow on the ground is rated out of 5 everywhere, and each mountain is rated at its foot, halfway up and at the top. Depth earns up to 2 points (10, 30 and 60 cm), new snow in the last three days up to 1.5 (5, 10 and 20 cm), and cold over the last two days up to 1.5 (never above 2, 0 or −3 °C). The total is rounded. Thin cover and wet snow can’t score above 2, or refrozen snow above 3.</p>
       <p>For the days ahead, the 50 forecasts each carry the snow forward and the middle result is rated at the end of the day. Wind, crowds and pistes aren’t included.</p>
       <p>The rating is about the snow, not safety. Fresh snow often raises the avalanche danger, so read the local avalanche bulletin before going up.</p>
       <h2>How it works</h2>
@@ -75,6 +77,8 @@
       <p>Those forecasts describe the average ground in squares about 25 km wide, which flattens mountains. So wherever a summit stands well above its square, <span id="tops"></span> of them worldwide, the air is cooled by 6.5 °C for every 1,000 m of extra height, and the rain and snow are worked out again at that temperature.</p>
       <p>Snow lying on the tops is a running total of this season’s snowfall and melting. It is an estimate: wind, avalanches and shade are left out, so depths can be well off, most of all on tropical peaks and glaciers.</p>
       <p>North of the equator it is checked against the daily US satellite snow map, which is about 1 km sharp. Where the satellite sees bare ground, a top only counts with an estimated 20 cm or more, and is marked “estimated”. When this was tested on 28 December 2026, the estimate and the satellite agreed on 9 in 10 mountain squares.</p>
+      <p>“Snowing now” is ECMWF’s newest single forecast for the current three hours, counting anywhere due at least 0.2 cm. It is a forecast, not a radar or a weather station, so light showers can be missed or misplaced.</p>
+      <p>Snow on the ground, away from summits, is the weather centre’s measured average for each square. In flat country, squares where the satellite sees snow but the average shows none are added, with the depth unknown.</p>
       <p>Lower hills between a summit and its valley can hold snow too, so the nearest snow may be a little closer than shown. </p>
       <p>“By road” compares the driving distance to up to 45 snowy places around you and picks the shortest. Driving times ignore traffic, snow and winter road closures, so check locally before you set off.</p>
       <p>Your location stays in this browser unless you choose “By road”. That sends it, rounded to about 1 km, to a routing server run by FOSSGIS, which logs requests. The Google Maps link sends it to Google, only if you open it. Don’t use this page for avalanche or mountain safety decisions.</p>

@@ -7,11 +7,12 @@ const UNSEEN = 20;                       // cm a top needs when the satellite se
 const SOUTH = 5;                         // cm a top needs where there is no satellite map
 const BARE = [96, 116, 100];
 const TONES = [[139, 154, 132], [174, 186, 174], [208, 216, 212], [233, 238, 238], [255, 255, 255]];
+const FALLS = [.2, .5, 1, 2, 4];         // cm in three hours; the first counts as snowing
 const CHANCE = [10, 30, 50, 70, 90], DEEP = [1, 5, 15, 40, 100];
 
-let meta, snow, tops, ratings, terrain, seen, amounts, land = [], borders = [], places = [], peaks = [], peakAt;
+let meta, snow, tops, ratings, ground, fall3 = null, onlySeen, terrain, seen, amounts, land = [], borders = [], places = [], peaks = [], peakAt;
 let days = [];                           // indexes of forecast days that are not over
-let me = null, view = -1;                // view: -1 = on the ground, otherwise a forecast day
+let me = null, view = -1;                // view: -2 = snowing now, -1 = lying now, otherwise a forecast day
 let units = 'km';
 let map, tiles, route, towns, fitted = false;
 
@@ -43,7 +44,10 @@ function thick(cm) {
   if (units === 'us') { const n = cm / 2.54; return n < 0.1 ? '0 in' : (n < 3 ? n.toFixed(1) : Math.round(n)) + ' in'; }
   return cm < 0.1 ? '0 cm' : (cm < 1 ? cm.toFixed(1) : Math.round(cm)) + ' cm';
 }
+const clock = d => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const depthText = cm => cm > 500 ? 'over ' + thick(500) : thick(cm);
+/* Depth on low ground at grid point i, in words */
+const groundText = i => onlySeen[i] ? 'some' : depthText(depth(i));
 const roughly = cm => cm > 500 ? depthText(cm) : 'about ' + thick(cm);
 const pct = p => p === 0 ? '0%' : p < 5 ? '<5%' : p + '%';
 
@@ -68,6 +72,18 @@ function satellite(lat, lon, reach = 1) {
   return false;
 }
 const lyingOnTop = p => { const q = peaks[p]; return q.sat || topDepth(p) >= (q.sat === null ? SOUTH : UNSEEN); };
+
+/* Snow falling in the current three hours, in cm: fall3 = { ground, tops, from, to } */
+const fallOf = c => (c.top != null ? fall3.tops[c.top] : fall3.ground[c.i]) / 50;
+const fallText = cm => `${units === 'us' ? Math.max(.1, cm / 2.54).toFixed(1) + '\u00a0in' : cm.toFixed(1) + '\u00a0cm'} over 3 hours`;
+function pickFall(all) {
+  const k = Math.floor((Date.now() - Date.parse(meta.ground)) / 108e5), one = size() + peaks.length;
+  if (!all || k < 0 || k >= meta.falling || all.length !== one * meta.falling) return null;
+  const from = new Date(Date.parse(meta.ground) + k * 108e5);
+  return { ground: all.subarray(k * one, k * one + size()), tops: all.subarray(k * one + size(), (k + 1) * one), from, to: new Date(+from + 108e5) };
+}
+/* Work something out as if another view were showing */
+function inView(v, fn) { const keep = view; view = v; try { return fn(); } finally { view = keep; } }
 
 /* Straight-line distance in km */
 function dist(la1, lo1, la2, lo2) {
@@ -94,9 +110,9 @@ function cellAt(lat, lon, reach = 2) {
 }
 
 /* Nearest land cell whose layer value is at least `min`, searching the whole world */
-function nearest(from, layer, min) {
+function nearest(from, layer, min, src = snow) {
   const home = cellAt(from.lat, from.lon), off = layer * size();
-  if (home !== null && snow[off + home] >= min) return { km: 0, i: home };
+  if (home !== null && src[off + home] >= min) return { km: 0, i: home };
   const cosHere = Math.cos(from.lat * RAD), lonPart = new Float64Array(meta.cols);
   for (let c = 0; c < meta.cols; c++) lonPart[c] = Math.sin((cellLon(c) - from.lon) * RAD / 2) ** 2;
   let best = Infinity, at = -1;
@@ -104,7 +120,7 @@ function nearest(from, layer, min) {
     const la = cellLat(r), a = Math.sin((la - from.lat) * RAD / 2) ** 2, b = cosHere * Math.cos(la * RAD);
     if (a >= best) continue;
     for (let c = 0, i = r * meta.cols; c < meta.cols; c++, i++) {
-      if (snow[off + i] < min || snow[i] === SEA) continue;
+      if (src[off + i] < min || snow[i] === SEA) continue;
       const h = a + b * lonPart[c];
       if (h < best) { best = h; at = i; }
     }
@@ -128,9 +144,9 @@ function nearestTop(from, ok) {
 }
 /* Nearest snow for the current view, on low ground and on the tops. `min` is cm lying or % chance. */
 function hits(min) {
-  const own = me.top, value = p => view < 0 ? topDepth(p) : topLayer(1, view, p);
-  const low = view < 0 ? nearest(me, 1, logByte(min)) : nearest(me, 2 + view, min);
-  const pass = view < 0 ? p => lyingOnTop(p) && (min <= LYING || value(p) >= min) : p => value(p) >= min;
+  const own = me.top, value = p => view === -2 ? fall3.tops[p] / 50 : view < 0 ? topDepth(p) : topLayer(1, view, p);
+  const low = view === -2 ? nearest(me, 0, min * 50, fall3.ground) : view < 0 ? nearest(me, 1, logByte(min)) : nearest(me, 2 + view, min);
+  const pass = view === -1 ? p => lyingOnTop(p) && (min <= LYING || value(p) >= min) : p => value(p) >= min;
   const high = nearestTop(me, pass);
   // someone standing on a summit is "here" only if that summit has snow
   if (own != null && low && !low.km && !pass(own)) low.km = 1;
@@ -193,10 +209,11 @@ function askOnce(path, signal) {
 let spotsKey = '', spots = [];
 function snowy() {
   if (spotsKey === tripKey()) return spots;
-  const all = [], off = (view < 0 ? 1 : 2 + view) * size(), min = view < 0 ? logByte(LYING) : LIKELY;
+  const src = view === -2 ? fall3.ground : snow, off = view === -2 ? 0 : (view < 0 ? 1 : 2 + view) * size();
+  const all = [], min = view === -2 ? FALLS[0] * 50 : view < 0 ? logByte(LYING) : LIKELY;
   const cos = Math.cos(me.lat * RAD), h = (la, lo) => Math.sin((la - me.lat) * RAD / 2) ** 2 + cos * Math.cos(la * RAD) * Math.sin((lo - me.lon) * RAD / 2) ** 2;
-  peaks.forEach((q, p) => { if (view < 0 ? lyingOnTop(p) : topLayer(1, view, p) >= LIKELY) all.push({ h: h(q.lat, q.lon), top: p, lat: q.lat, lon: q.lon }); });
-  for (let i = 0; i < size(); i++) if (snow[off + i] >= min && snow[i] !== SEA) {
+  peaks.forEach((q, p) => { if (view === -2 ? fall3.tops[p] >= min : view < 0 ? lyingOnTop(p) : topLayer(1, view, p) >= LIKELY) all.push({ h: h(q.lat, q.lon), top: p, lat: q.lat, lon: q.lon }); });
+  for (let i = 0; i < size(); i++) if (src[off + i] >= min && snow[i] !== SEA) {
     const lat = cellLat(Math.floor(i / meta.cols)), lon = cellLon(i % meta.cols);
     all.push({ h: h(lat, lon), i, lat, lon });
   }
@@ -227,7 +244,7 @@ function shortList(all) {
     if (out.every(o => dist(o.lat, o.lon, c.lat, c.lon) >= Math.max(15, c.km * .1))) out.push(c);
   }
   const need = [c => c.top == null];
-  if (view < 0 && out.some(c => confirmed(c) === false)) need.unshift(c => confirmed(c) === true);
+  if (view === -1 && out.some(c => confirmed(c) === false)) need.unshift(c => confirmed(c) === true);
   for (const ok of need) if (!out.some(ok)) { const c = others.find(ok); if (c) out.push(c); }
   return out.sort((a, b) => a.km - b.km);
 }
@@ -339,11 +356,14 @@ function paint(canvas, z, tx, ty, px) {
     }
   };
 
-  const cols = meta.cols, off = (view < 0 ? 1 : 2 + view) * size(), cuts = view < 0 ? DEEP.map(logByte) : CHANCE;
+  const cols = meta.cols, off = (view < 0 ? 1 : 2 + view) * size(), cuts = view === -2 ? FALLS.map(c => c * 50) : view < 0 ? DEEP.map(logByte) : CHANCE;
+  const falls = (i, h) => { const p = peakAt[i], v = fall3.ground[i]; return p < 0 ? v : v + (fall3.tops[p] - v) * Math.max(0, Math.min(1, (h - peaks[p].ground) / (peaks[p].high - peaks[p].ground))); };
+  const dots = [];
   const n0 = peaks.length, mid = view < 0 ? 0 : (1 + view) * n0, top = view < 0 ? 0 : (1 + meta.days.length + view) * n0;
   const side = 256, img = new ImageData(side, side), half = 0.5 / side, unseen = logByte(UNSEEN);
   // value at grid point i for ground h metres high, between the square's average ground and its summit
   const at = (i, h) => {
+    if (view === -2) return falls(i, h);
     const v = snow[off + i], p = peakAt[i];
     if (p < 0) return v;
     const f = Math.max(0, Math.min(1, (h - peaks[p].ground) / (peaks[p].high - peaks[p].ground)));
@@ -364,7 +384,12 @@ function paint(canvas, z, tx, ty, px) {
       const h = 35 * ((terrain[ha] * (1 - hu) + terrain[hb] * hu) * (1 - hv) + (terrain[ha + 3600] * (1 - hu) + terrain[hb + 3600] * hu) * hv);
       const a = r * cols, b = a + cols;
       let val = (at(a + c, h) * (1 - u) + at(a + c1, h) * u) * (1 - v) + (at(b + c, h) * (1 - u) + at(b + c1, h) * u) * v;
-      if (view < 0 && sat) {
+      // where it is snowing now, over the top of what is lying: a dot every 8 pixels
+      if (view === -1 && fall3 && x % 8 === 4 && (y + (x >> 3 & 1) * 4) % 8 === 4) {
+        const f = (falls(a + c, h) * (1 - u) + falls(a + c1, h) * u) * (1 - v) + (falls(b + c, h) * (1 - u) + falls(b + c1, h) * u) * v;
+        if (f >= FALLS[0] * 50) dots.push([x, y, f >= FALLS[2] * 50 ? 2.6 : 1.7]);
+      }
+      if (view === -1 && sat) {
         const sx = deg * 20 - .5, sc = Math.floor(sx), su = sx - sc;
         const s = (seenAt(sr, sc) * (1 - su) + seenAt(sr, sc + 1) * su) * (1 - sv) + (seenAt(sr + 1, sc) * (1 - su) + seenAt(sr + 1, sc + 1) * su) * sv;
         if (s >= .5) val = Math.max(val, cuts[0]); else if (val < unseen) val = 0;
@@ -379,7 +404,10 @@ function paint(canvas, z, tx, ty, px) {
   tmp.getContext('2d').putImageData(img, 0, 0);
 
   g.clearRect(0, 0, px, px);
-  g.save(); trace(land); g.clip('evenodd'); g.drawImage(tmp, 0, 0, px, px); g.restore();
+  g.save(); trace(land); g.clip('evenodd'); g.drawImage(tmp, 0, 0, px, px);
+  g.fillStyle = '#0a7bd6';
+  for (const [x, y, r] of dots) { g.beginPath(); g.arc(x * px / side, y * px / side, r * px / side, 0, 7); g.fill(); }
+  g.restore();
   g.lineWidth = px / 256; g.lineJoin = 'round';
   trace(land, true); g.strokeStyle = '#0a2636'; g.stroke();
   if (z >= 3) { trace(borders, true); g.strokeStyle = 'rgba(12,42,59,.45)'; g.stroke(); }
@@ -457,7 +485,8 @@ function popup(e) {
   else {
     const near = nameNear(lat, lng), p = peakAt[i];
     line(near ? near[0].toUpperCase() + near.slice(1) : `${lat.toFixed(1)}, ${lng.toFixed(1)}`, 'b');
-    line(view < 0 ? (depth(i) >= LYING ? `Around here: ${depthText(depth(i))} lying` : 'Around here: little or none lying') : `Around here: ${pct(chance(view, i))} chance ${onDay(view)}`);
+    if (fall3 && view < 0) line(fall3.ground[i] >= FALLS[0] * 50 ? `Snowing now, ${fallText(fall3.ground[i] / 50)}` : p >= 0 && fall3.tops[p] >= FALLS[0] * 50 ? 'Snowing now on the tops' : 'Not snowing now');
+    line(view < 0 ? (depth(i) >= LYING ? `Around here: ${groundText(i)} lying` : 'Around here: little or none lying') : `Around here: ${pct(chance(view, i))} chance ${onDay(view)}`);
     if (p >= 0) line(`${peaks[p].name || 'Highest top'}, ${tall(peaks[p].high)}: ${view < 0 ? (lyingOnTop(p) ? lyingText(p) : 'none or a dusting') : pct(topLayer(1, view, p)) + ' chance'}`);
     line(`${far(dist(me.lat, me.lon, lat, lng))} from ${me.name} in a straight line`);
     const b = line('Measure from here', 'button');
@@ -480,29 +509,44 @@ function condition(level, p) {
   const b = layer(view < 0 ? 3 : 4 + view, level, p);
   return { score: b >> 4, kind: KINDS[b & 15], depth: uncm(layer(0, level, p)), fresh: uncm(layer(1, level, p)), temp: layer(2, level, p) - 100 };
 }
-/* Rating of a place in the list, or null where there is no mountain to judge by */
-function scoreOf(c) {
-  if (!ratings) return null;
-  const p = c.top ?? peakAt[c.i];
-  if (p == null || p < 0) return null;
-  const r = condition(c.top != null ? 2 : 0, p);
-  return r.score ? r : null;
+/* The same for ordinary ground at grid point i: null if its depth is unknown */
+function onGround(i) {
+  if (!ground || (view < 0 && onlySeen[i])) return null;
+  const at = row => ground[row * size() + i], b = at(view < 0 ? 2 : 3 + view);
+  return { score: b >> 4, kind: KINDS[b & 15], depth: depth(i), fresh: Math.min(uncm(at(0)), depth(i)), temp: at(1) - 100 };
 }
-const degrees = t => units === 'us' ? `${Math.round(t * 1.8 + 32)} °F` : `${t < 0 ? '−' : ''}${Math.abs(t)} °C`;
+/* Rating of a place in the list, or null if it can't be judged */
+function scoreOf(c) {
+  if (!ratings || view === -2) return null;   // ratings are for snow on the ground
+  const r = c.top != null ? condition(2, c.top) : onGround(c.i);
+  return r?.score ? r : null;
+}
+const degrees = t => units === 'us' ? `${Math.round(t * 1.8 + 32)}\u00a0°F` : `${t < 0 ? '−' : ''}${Math.abs(t)}\u00a0°C`;
 function drawHeights(shown) {
-  const box = $('heights'), p = !shown || !ratings ? null : shown.top ?? (peakAt[shown.i] >= 0 ? peakAt[shown.i] : localTop(shown));
-  box.hidden = p == null;
+  const box = $('heights'), flat = shown && shown.top == null, low = flat ? onGround(shown.i) : null, p = shown?.top;
+  const safety = 'Rated for the snow, not for safety: fresh snow often raises avalanche danger.';
+  box.hidden = !ratings || view === -2 || (flat ? !low : p == null);
   if (box.hidden) return;
+  $('hill').className = flat ? 'flat' : '';
+  const words = (r, odds) => `${r.kind}${view >= 0 ? `. ${pct(odds).replace('<', '&lt;')} chance of new snow`
+    : r.score ? `, ${depthText(r.depth)} deep${r.fresh >= 1 ? `, ${thick(r.fresh)} of it new` : ''}. ${degrees(r.temp)}` : `. ${degrees(r.temp)}`}`;
+  if (flat) {
+    const at = shown.km ? nameNear(shown.lat, shown.lon) : 'in ' + me.name;
+    $('heighthead').textContent = `Snow on the ground${view < 0 ? '' : ', ' + dayName(view, 'long')}`;
+    $('levels').innerHTML = `<li><b>${tall(height(shown.i) * 25)}<small>average height</small></b>${flakesOf(low.score)}<span>${words(low, chance(view, shown.i))}</span></li>`;
+    $('line').textContent = `This is the ordinary ground ${at || 'there'}, averaged over about 25 km.`;
+    return;
+  }
   const q = peaks[p], levels = [2, 1, 0].map(l => ({ l, m: q.ground + (q.high - q.ground) * l / 2, ...condition(l, p) }));
   $('heighthead').textContent = `Snow by height${q.name ? ' on ' + q.name : ''}${view < 0 ? '' : ', ' + dayName(view, 'long')}`;
-  $('levels').innerHTML = levels.map(r => `<li><b>${tall(r.m)}<small>${['foot', 'halfway', 'top'][r.l]}</small></b>${flakesOf(r.score)}<span>${r.kind}${view >= 0
-    ? `. ${pct(r.l ? topLayer(r.l - 1, view, p) : chance(view, q.cell)).replace('<', '&lt;')} chance of new snow`
-    : r.score ? `, ${depthText(r.depth)} deep${r.fresh >= 1 ? `, ${thick(r.fresh)} of it new` : ''}. ${degrees(r.temp)}` : `. ${degrees(r.temp)}`}</span></li>`).join('');
+  // snow the satellite sees but the estimate misses
+  const missed = view === -1 && !levels[0].score && lyingOnTop(p);
+  $('levels').innerHTML = levels.map(r => missed && r.l === 2 ? `<li><b>${tall(r.m)}<small>top</small></b><span></span><span>Snow seen by satellite, depth unknown. ${degrees(r.temp)}</span></li>` : `<li><b>${tall(r.m)}<small>${['foot', 'halfway', 'top'][r.l]}</small></b>${flakesOf(r.score)}<span>${words(r, view < 0 ? 0 : r.l ? topLayer(r.l - 1, view, p) : chance(view, q.cell))}</span></li>`).join('');
   // white down to the lowest height with snow
-  const low = levels.filter(r => r.score).at(-1), cut = !low ? 0 : low.l === 0 ? 100 : low.l === 1 ? 66 : 32;
-  $('peak').innerHTML = `<defs><clipPath id="hillshape"><path d="M52 3 63 22 70 27 84 58 91 66 100 100H0L10 74 19 64 34 32 41 26Z"/></clipPath></defs><g clip-path="url(#hillshape)"><path fill="var(--rock)" d="M0 0h100v100H0z"/><path fill="var(--rock2)" d="M52 0 60 40 54 70 62 100H100V0Z"/>${cut ? `<path fill="var(--cap)" d="M0 0H100V${cut}L90 ${cut - 5} 80 ${cut + 3} 69 ${cut - 6} 58 ${cut + 4} 47 ${cut - 5} 36 ${cut + 3} 24 ${cut - 4} 12 ${cut + 3} 0 ${cut - 3}Z"/><path fill="var(--cap2)" d="M52 0 60 ${Math.min(40, cut)} 58 ${cut + 4} 69 ${cut - 6} 80 ${cut + 3} 90 ${cut - 5} 100 ${cut}V0Z"/>` : ''}</g>`;
-  const above = levels.find(r => r.l === (low ? low.l - 1 : -1));
-  $('line').textContent = `${!low ? 'No snow at any height.' : low.l === 0 ? 'Snow right down to the foot.' : `The snow starts somewhere between ${tall(above.m)} and ${tall(low.m)}.`} Rated for the snow, not for safety: fresh snow often raises avalanche danger.`;
+  const base = levels.filter(r => r.score).at(-1), cut = !base ? 0 : base.l === 0 ? 100 : base.l === 1 ? 66 : 32, shownCut = cut || (missed ? 20 : 0);
+  $('peak').innerHTML = `<defs><clipPath id="hillshape"><path d="M52 3 63 22 70 27 84 58 91 66 100 100H0L10 74 19 64 34 32 41 26Z"/></clipPath></defs><g clip-path="url(#hillshape)"><path fill="var(--rock)" d="M0 0h100v100H0z"/><path fill="var(--rock2)" d="M52 0 60 40 54 70 62 100H100V0Z"/>${shownCut ? `<path fill="var(--cap)" d="M0 0H100V${shownCut}L90 ${shownCut - 5} 80 ${shownCut + 3} 69 ${shownCut - 6} 58 ${shownCut + 4} 47 ${shownCut - 5} 36 ${shownCut + 3} 24 ${shownCut - 4} 12 ${shownCut + 3} 0 ${shownCut - 3}Z"/><path fill="var(--cap2)" d="M52 0 60 ${Math.min(40, shownCut)} 58 ${shownCut + 4} 69 ${shownCut - 6} 80 ${shownCut + 3} 90 ${shownCut - 5} 100 ${shownCut}V0Z"/>` : ''}</g>`;
+  const below = levels.find(r => r.l === (base ? base.l - 1 : -1));
+  $('line').textContent = `${missed ? 'Only patches, too little for a rating.' : !base ? 'No snow at any height.' : base.l === 0 ? 'Snow right down to the foot.' : `The snow starts somewhere between ${tall(below.m)} and ${tall(base.m)}.`} ${safety}`;
 }
 
 /* ---------- weather on the page ---------- */
@@ -511,6 +555,7 @@ let week = [], weather = .3, flakes = [], falling = 0;
 /* 0 to 1: how much snow the big word is about, by depth lying or chance */
 function shownSnow(hit) {
   if (!hit) return 0;
+  if (view === -2) return Math.min(1, .3 + fallOf(hit) / 3);
   if (view >= 0) return (hit.top == null ? chance(view, hit.i) : topLayer(1, view, hit.top)) / 100;
   return Math.min(1, logByte(hit.top == null ? depth(hit.i) : Math.max(1, topDepth(hit.top))) / logByte(150));
 }
@@ -575,13 +620,14 @@ function fit() {
 
 function render(refit) {
   if (!me || !snow) return;
-  const best = hits(view < 0 ? LYING : LIKELY).best, hit = picked || best;
+  const best = hits(view === -2 ? FALLS[0] : view < 0 ? LYING : LIKELY).best, hit = picked || best;
   const home = cellAt(me.lat, me.lon), own = me.top ?? null, peak = localTop(me);
   const fresh = Date.now() - Date.parse(meta.ground) < 36 * 36e5;
   const hereChance = d => own !== null ? topLayer(1, d, own) : home === null ? null : chance(d, home);
-  const depthAt = h => h.top == null ? `${roughly(depth(h.i))} deep` : topDepth(h.top) >= LYING ? `${roughly(topDepth(h.top))} deep` : 'depth unknown';
+  const depthAt = h => h.top == null ? onlySeen[h.i] ? 'depth unknown' : `${roughly(depth(h.i))} deep` : topDepth(h.top) >= LYING ? `${roughly(topDepth(h.top))} deep` : 'depth unknown';
   const chanceAt = h => { const p = h.top == null ? chance(view, h.i) : topLayer(1, view, h.top); return `${/^(8|11$|18$)/.test(p) ? 'an' : 'a'} ${pct(p)} chance`; };
-  const say = h => view < 0 ? depthAt(h) : chanceAt(h);
+  const say = h => view === -2 ? `about ${fallText(fallOf(h))}` : view < 0 ? depthAt(h) : chanceAt(h);
+  const snowWord = view === -2 ? 'falling snow' : view < 0 ? 'lying snow' : 'likely snow ' + onDay(view);
   const put = (lead, big, unit, what) => { $('lead').textContent = lead; $('far').textContent = big; $('unit').textContent = unit; $('what').textContent = what.replace(/(\d) (m|ft|cm|in|km|miles)\b/g, '$1\u00a0$2'); };
 
   const canDrive = !!hit?.km, roadState = byRoad && canDrive ? trip() : null;
@@ -594,15 +640,15 @@ function render(refit) {
   $('search').value = me.name;
   $('arrow').toggleAttribute('hidden', !hit || !hit.km);
   if (!hit) put(view < 0 ? 'has snow' : 'can expect snow', 'Nowhere', '', view < 0 ? 'near it on the map.' : `near it ${onDay(view)}.`);
-  else if (!hit.km) put(view < 0 ? 'has' : 'will probably get', 'Snow', '', view < 0 ? `on the ground, ${depthAt(hit)}.` : `${onDay(view)}, with ${chanceAt(hit)}.`);
+  else if (!hit.km) put(view === -2 ? 'is getting' : view < 0 ? 'has' : 'will probably get', 'Snow', '', view === -2 ? `right now, ${say(hit)}.` : view < 0 ? `on the ground, ${depthAt(hit)}.` : `${onDay(view)}, with ${chanceAt(hit)}.`);
   else if (road) {
     const f = split(road.km);
     $('arrow').style.transform = `rotate(${bearing(me.lat, me.lon, road.lat, road.lon)}deg)`;
-    put(`${view < 0 ? 'is' : 'will be'} ${f.under ? 'under' : 'about'}`, f.text, f.unit, `by road from ${view < 0 ? 'snow' : 'likely snow ' + onDay(view)}, ${site(road)}, ${say(road)}.`);
+    put(`${view < 0 ? 'is' : 'will be'} ${f.under ? 'under' : 'about'}`, f.text, f.unit, `by road from ${snowWord}, ${site(road)}, ${say(road)}.`);
   } else {
     const f = split(hit.km), b = bearing(me.lat, me.lon, hit.lat, hit.lon);
     $('arrow').style.transform = `rotate(${b}deg)`;
-    put(`${view < 0 ? 'is' : 'will be'} ${f.under ? 'under' : 'about'}`, f.text, f.unit, `from ${view < 0 ? 'snow' : 'likely snow ' + onDay(view)}, ${compass(b)}, ${site(hit)}, ${say(hit)}.`);
+    put(`${view < 0 ? 'is' : 'will be'} ${f.under ? 'under' : 'about'}`, f.text, f.unit, `from ${snowWord}, ${compass(b)}, ${site(hit)}, ${say(hit)}.`);
   }
   // the other kind of ground, and how sure we are
   const notes = [], shown = road || hit;
@@ -612,7 +658,8 @@ function render(refit) {
     notes.push(`Roughly ${drive(road.secs)} of driving in clear conditions${road.ferry ? ', including a ferry or car train' : ''}.`);
     if (road.top != null || road.walk > 10) notes.push(road.walk < 1 ? 'The road runs close to the top.' : `The road ends ${walked(road.walk)} short of the ${road.top != null ? 'top' : 'snow'}.`);
   }
-  if (shown && view < 0 && shown.top != null && peaks[shown.top].sat === false) notes.push(`Estimated from this season’s weather: the satellite hadn’t picked it up on ${dateOf(meta.satellite)}.`);
+  if (view === -2) notes.push(`Snowing now by the forecast for ${clock(fall3.from)} to ${clock(fall3.to)}.`);
+  if (shown && view === -1 && shown.top != null && peaks[shown.top].sat === false) notes.push(`Estimated from this season’s weather: the satellite hadn’t picked it up on ${dateOf(meta.satellite)}.`);
   $('other').textContent = notes.join(' ');
   $('roadnote').hidden = !byRoad || !canDrive;
   $('drive').hidden = !road && !roadFailed;
@@ -626,26 +673,47 @@ function render(refit) {
   $('rate').hidden = !rated;
   if (rated) $('rate').innerHTML = `${flakesOf(rated.score)}<span>${rated.kind}</span>`;
   drawHeights(shown);
-  $('sort').hidden = !ratings;
+  // the rest of the picture: lying beside snowing, and ordinary ground beside mountains
+  const el = (tag, text) => { const e = document.createElement(tag); e.textContent = text; return e; };
+  const row = (title, c, detail, go) => {
+    const b = el('button', ''), low = c.top == null, f = split(c.km), spot = c.lat == null ? null : nearTown(c.lat, c.lon);
+    const place = !c.km ? me.name : !low && peaks[c.top].name ? peaks[c.top].name : nameNear(c.lat, c.lon) || 'remote ground';
+    const land = spot && spot.town.cc !== nearTown(me.lat, me.lon)?.town.cc ? ', ' + country(spot.town.cc) : '';
+    const num = el('b', !c.km ? 'Here' : (f.under ? '<' : '') + f.text), text = el('span', place[0].toUpperCase() + place.slice(1) + land), mark = scoreOf(c);
+    if (c.km) num.append(el('i', f.unit));
+    b.type = 'button'; text.className = 'say'; text.append(el('small', detail));
+    if (mark) text.insertAdjacentHTML('beforeend', flakesOf(mark.score));
+    b.append(el('em', title), num, text);
+    b.onclick = () => { roadFailed = false; map.closePopup(); go(); $('answer').scrollIntoView({ block: 'nearest' }); };
+    return b;
+  };
+  const show = v => () => { view = v; picked = null; tiles.redraw(); render(true); };
+  const rows = [], falling3 = fall3 && view === -1 ? inView(-2, () => hits(FALLS[0]).best) : null, lying3 = view !== -1 ? inView(-1, () => hits(LYING).best) : null;
+  if (falling3) rows.push(inView(-2, () => row('Snowing now', falling3, `about ${fallText(fallOf(falling3))}`, show(-2))));
+  if (lying3) rows.push(inView(-1, () => row('Lying now', lying3, depthAt(lying3), show(-1))));
+  const wantLow = shown?.top != null, twin = !shown ? null : (roadState || snowy()).find(c => (c.top == null) === wantLow && c.km > 1);
+  if (twin) rows.push(row(`${view === -2 ? 'Falling' : view < 0 ? 'Lying' : 'Likely'} ${wantLow ? 'on lower ground' : 'on a mountain'}${road ? ', by road' : ''}`, twin, say(twin), () => { picked = twin; render(true); }));
+  $('also').replaceChildren(...rows);
+  $('sort').hidden = !ratings || view === -2;
   for (const b of $('sort').children) b.setAttribute('aria-pressed', (b.dataset.s === 'best') === sortBest);
   const same = (a, b) => !!a && !!b && a.top === b.top && a.i === b.i;
-  const pool = roadState || snowy(), list = sortBest && ratings ? bestList(pool) : shortList(pool), abroad = nearTown(me.lat, me.lon)?.town.cc;
-  if (shown?.km && (!sortBest || picked) && !list.some(c => same(c, shown))) list.push(road || snowy().find(c => same(c, shown)) || shown);
-  if (!sortBest) list.sort((a, b) => a.km - b.km);
-  $('nexthead').textContent = `${sortBest ? 'Best snow' : best && !best.km ? 'More snow nearby' : 'Nearest snow'}${view < 0 ? '' : ' ' + onDay(view)}${road ? ', by road' : ''}`;
+  const byBest = sortBest && ratings && view !== -2, pool = roadState || snowy(), list = byBest ? bestList(pool) : shortList(pool), abroad = nearTown(me.lat, me.lon)?.town.cc;
+  if (shown?.km && (!byBest || picked) && !list.some(c => same(c, shown))) list.push(road || snowy().find(c => same(c, shown)) || shown);
+  if (!byBest) list.sort((a, b) => a.km - b.km);
+  $('nexthead').textContent = `${byBest ? 'Best snow' : view === -2 ? 'Nearest falling snow' : best && !best.km ? 'More snow nearby' : view < 0 ? 'Nearest lying snow' : 'Nearest snow'}${view < 0 ? '' : ' ' + onDay(view)}${road ? ', by road' : ''}`;
   $('nexthead').hidden = !list.length;
   $('next').replaceChildren(...list.map(c => {
     const li = document.createElement('li'), b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'), d = document.createElement('small');
-    const q = c.top != null ? peaks[c.top] : null, near = nearTown(c.lat, c.lon), f = split(c.km), seen = view < 0 ? confirmed(c) : null;
+    const q = c.top != null ? peaks[c.top] : null, near = nearTown(c.lat, c.lon), f = split(c.km), seen = view === -1 ? confirmed(c) : null;
     const land = near && near.town.cc !== abroad ? country(near.town.cc) : '';
     b.type = 'button'; b.setAttribute('aria-pressed', same(c, shown));
     n.textContent = (f.under ? '<' : '') + f.text;
     const unit = document.createElement('i'); unit.textContent = f.unit === 'miles' ? 'mi' : 'km'; n.append(unit);
     const name = q?.name || (near ? (near.km < 20 ? 'Near ' : 'Towards ') + near.town.name : 'Remote ground');
     t.textContent = land ? `${name}, ${land}` : name;
-    d.textContent = [q ? `${tall(q.high)} top` : 'Lower ground',
-      view < 0 ? (q ? lyingText(c.top) : roughly(depth(c.i))) : `${pct(q ? topLayer(1, view, c.top) : chance(view, c.i))} chance`,
-      seen === true ? 'seen by satellite' : view < 0 && q ? 'estimated' : ''].filter((x, k, a) => x && !(k === 2 && /satellite/.test(a[1]))).join(', ');
+    d.textContent = [q ? `${tall(q.high)} top` : 'On the ground',
+      view === -2 ? fallText(fallOf(c)) : view < 0 ? (q ? lyingText(c.top) : onlySeen[c.i] ? 'snow seen by satellite' : roughly(depth(c.i))) : `${pct(q ? topLayer(1, view, c.top) : chance(view, c.i))} chance`,
+      seen === true ? 'seen by satellite' : view === -1 && q ? 'estimated' : ''].filter((x, k, a) => x && !(k === 2 && /satellite/.test(a[1]))).join(', ');
     const mark = scoreOf(c);
     if (mark) t.insertAdjacentHTML('beforeend', flakesOf(mark.score));
     t.append(d); b.append(n, t); li.append(b);
@@ -656,23 +724,23 @@ function render(refit) {
 
   $('dayhead').textContent = own !== null ? `Snow lying, then the chance of new snow, on ${me.name}` : `Snow lying, then the chance of new snow, in ${me.name}`;
   // surer days are set heavier
-  const tab = (v, name, value, p) => `<button type="button" data-v="${v}" aria-pressed="${v === view}">${name}<b style="font-weight:${250 + Math.round(p * 6.5)}; font-stretch:78%">${value}</b></button>`;
+  const tab = (v, name, value, p) => `<button type="button" data-v="${v}" aria-pressed="${v === Math.max(-1, view)}">${name}<b style="font-weight:${250 + Math.round(p * 6.5)}; font-stretch:78%">${value}</b></button>`;
   const lying = own !== null ? (lyingOnTop(own) ? topDepth(own) : 0) : home === null ? null : depth(home);
-  $('days').innerHTML = tab(-1, fresh ? 'Now' : dateOf(meta.ground), lying === null ? '–' : depthText(lying).replace('over ', '&gt;').replace(' ', '\u2009'), lying >= LYING ? 100 : 0)
+  $('days').innerHTML = tab(-1, fresh ? 'Now' : dateOf(meta.ground), lying === null ? '–' : own === null && onlySeen[home] ? 'Some' : depthText(lying).replace('over ', '&gt;').replace(' ', '\u2009'), lying >= LYING ? 100 : 0)
     + days.map(d => { const p = hereChance(d); return tab(d, dayName(d, 'short'), p === null ? '–' : pct(p).replace('<', '&lt;'), p || 0); }).join('');
 
   // the drift: lying depth first (a metre fills it), then each day's chance
   week = [Math.min(1, logByte(lying || 0) / logByte(100)), ...days.map(d => (hereChance(d) || 0) / 100)];
   const onHand = shownSnow(hit);
   $('far').style.setProperty('text-shadow', settled(onHand));
-  weather = view < 0 ? .25 + .3 * week[0] : .15 + 1.1 * (hereChance(view) || 0) / 100;
+  weather = view === -2 ? .9 : view < 0 ? .25 + .3 * week[0] : .15 + 1.1 * (hereChance(view) || 0) / 100;
   drawDrift(); snowfall();
 
   // distance to deeper, or surer, snow
-  const steps = (view < 0 ? (units === 'us' ? [1, 12.7, 25.4, 61] : [1, 10, 30, 60]) : [30, 50, 70, 90])
-    .map(v => [view < 0 ? (v === 1 ? 'Any' : thick(v) + '+') : v + '%+', hits(v).best]);
+  const steps = (view === -2 ? [.2, 1, 2, 4] : view < 0 ? (units === 'us' ? [1, 12.7, 25.4, 61] : [1, 10, 30, 60]) : [30, 50, 70, 90])
+    .map(v => [view < 0 ? (v === (view === -2 ? .2 : 1) ? 'Any' : thick(v) + '+') : v + '%+', hits(v).best]);
   const most = Math.max(1, ...steps.map(([, h]) => h ? h.km : 0));
-  $('barhead').textContent = view < 0 ? 'How far to deeper snow' : `How far to surer snow ${onDay(view)}`;
+  $('barhead').textContent = view === -2 ? 'How far to heavier snowfall' : view < 0 ? 'How far to deeper snow' : `How far to surer snow ${onDay(view)}`;
   if (byRoad) $('barhead').textContent += ', in a straight line';
   $('bars').innerHTML = steps.map(([name, h]) => `<div class="bar"><span>${name}</span><i style="width:${h ? h.km / most * 100 : 0}%"></i><span>${!h ? 'None' : h.km ? far(h.km, true).replace('Under ', '&lt;') : 'Here'}</span></div>`).join('');
 
@@ -686,9 +754,9 @@ function render(refit) {
   $('onecm').textContent = units === 'us' ? '0.4 in (1 cm)' : '1 cm';
   $('stamp').textContent = `Forecast made ${dateOf(meta.run)}, ${meta.run.slice(11, 16)} UTC. Snow depth on low ground: ${dateOf(meta.ground)}, ${meta.ground.slice(11, 16)} UTC. Satellite map: ${dateOf(meta.satellite)}.`;
 
-  const cuts = view < 0 ? DEEP.map(c => units === 'us' ? Math.max(1, Math.round(c / 2.54)) : c) : CHANCE;
-  if (view < 0 && units === 'us') cuts[0] = '½';
-  $('legend').innerHTML = `${view < 0 ? `Snow lying, ${units === 'us' ? 'inches' : 'cm'}, tops included` : `Chance of snow ${onDay(view)}, tops included`}<div>${[['0', BARE], ...cuts.map((c, k) => [c, TONES[k]])].map(([t, c]) => `<span><i style="background:rgb(${c})"></i>${t}${view < 0 ? '' : '%'}</span>`).join('')}</div>`;
+  const cuts = view === -2 ? FALLS.map(c => units === 'us' ? (c / 2.54).toFixed(1) : c) : view < 0 ? DEEP.map(c => units === 'us' ? Math.max(1, Math.round(c / 2.54)) : c) : CHANCE;
+  if (view === -1 && units === 'us') cuts[0] = '½';
+  $('legend').innerHTML = `${view === -2 ? `Snowing now, ${units === 'us' ? 'inches' : 'cm'} in 3 hours` : view < 0 ? `Snow lying, ${units === 'us' ? 'inches' : 'cm'}, tops included` : `Chance of snow ${onDay(view)}, tops included`}<div>${[['0', BARE], ...cuts.map((c, k) => [c, TONES[k]])].map(([t, c]) => `<span><i style="background:rgb(${c})"></i>${t}${view < 0 ? '' : '%'}</span>`).join('')}</div>${view === -1 && fall3 ? '<p><i></i>Snowing now</p>' : ''}`;
 
   const box = drawRoute(road || hit, road);
   for (const c of list) if (!same(c, shown)) L.circleMarker([c.lat, c.lon], { radius: 5, color: '#0c2a3b', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(route);
@@ -815,6 +883,15 @@ async function start() {
     });
     if (tops.length !== peaks.length * (1 + 4 * meta.days.length)) throw new Error('tops.bin does not match peaks.bin');
     for (const p of peaks) p.sat = satellite(p.lat, p.lon);
+    // flat squares where the satellite sees snow that the 25 km average misses
+    onlySeen = new Uint8Array(size());
+    for (let i = 0; i < size() / 2; i++) {
+      if (snow[i] === SEA || peakAt[i] >= 0 || snow[size() + i] >= logByte(LYING)) continue;
+      const r = Math.floor(i / meta.cols) * 5, c = (i % meta.cols) * 5;
+      let n = 0;
+      for (let y = -2; y < 3; y++) for (let x = -2; x < 3; x++) if (r + y >= 0 && r + y < 1800) n += seenAt(r + y, c + x);
+      if (n >= 5) { onlySeen[i] = 1; snow[size() + i] = logByte(LYING); }
+    }
     byHeight = peaks.filter(p => p.name).sort((a, b) => b.high - a.high);
     land = outline.land.map(shape); borders = outline.borders.map(shape);
     places = (await towns).split('\n').map(l => { const [name, cc, region, lat, lon] = l.split('\t'); return { name, cc, region, lat: +lat, lon: +lon }; });
@@ -839,7 +916,10 @@ async function start() {
   firstPlace();
   if (!days.length) $('note').textContent = `This forecast ran out on ${dateOf(meta.days.at(-1))}. The snow map needs updating.`;
 
-  load('ratings.bin').then(r => { if (r.length === peaks.length * 3 * (4 + meta.days.length)) { ratings = r; render(); } }).catch(e => console.warn('ratings:', e));
+  load('falling.bin').then(f => { fall3 = pickFall(f); if (fall3) { tiles.redraw(); render(); } }).catch(e => console.warn('falling:', e));
+  Promise.all([load('ratings.bin'), load('ground.bin')]).then(([r, g]) => {
+    if (r.length === peaks.length * 3 * (4 + meta.days.length) && g.length === size() * (3 + meta.days.length)) { ratings = r; ground = g; render(); }
+  }).catch(e => console.warn('ratings:', e));
   const extra = await load('amounts.bin').catch(() => null);
   if (extra && extra.length === size() * 2 * meta.days.length) { amounts = extra; render(); }
 }
