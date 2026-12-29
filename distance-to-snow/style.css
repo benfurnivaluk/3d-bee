@@ -254,6 +254,16 @@ td b{font-weight:800}
 .spot :is(th,td):first-child{text-align:left}
 .spot td+td,.spot th+th{padding-left:0.5rem}
 .spot td.no{font-weight:400;color:var(--soft)}
+.spot .wk{margin:0.75rem 0 0;font-size:max(12.5px,0.8125rem);color:var(--soft)}
+.spot .week{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:0 -5px}
+.spot .week button{min-height:44px;padding:4px 0;text-align:center;font-weight:500;line-height:1.2;text-decoration:none;border-bottom:4px solid transparent}
+.spot .week :is(span,b,small){display:block;font-stretch:78%;white-space:nowrap}
+.spot .week span{font-size:12.5px;color:var(--soft)}
+.spot .week b{font-size:16px;font-weight:750;letter-spacing:-.01em}
+.spot .week small{font-size:12.5px;font-weight:600}
+.spot .week button[aria-pressed=true]{border-bottom-color:var(--accent)}
+.spot .week button[aria-pressed=true] span{color:var(--ink);font-weight:800}
+.spot .week button:hover span{text-decoration:underline;text-underline-offset:3px}
 .spot .from{font-weight:700}
 .spot .small{font-size:max(12.5px,0.8125rem);color:var(--soft);margin-bottom:0}
 .spot button{padding:0.5rem 0;font-size:max(13.5px,1rem)}

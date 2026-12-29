@@ -827,14 +827,28 @@ function showSpot(spot, lat, lon, sq, q) {
   n.style.textShadow = settled(view === -1 ? Math.min(1, logByte(main.cm) / logByte(150)) : view === -2 ? Math.min(1, get(height, -2).val / 100) : get(height, view).val / 100);
   line(view === -1 ? 'snow lying' : view === -2 ? (top === 'No' ? 'snow falling' : 'falling in 3 hours') : 'chance of new snow', 'span', '', big);
   const warm = h => airText(airAt(lat, lon, h, view)), mild = warm(height);
-  // when, and how much: the summit's forecast on it or high on its side, otherwise the ordinary ground's
-  const upper = q || (hill && height > (hill.ground + hill.high) / 2 ? hill : null);
-  if (view >= 0) line(dayTime(upper ? { top: upper.id } : { i }), 'p', 'at');
+  // how much: between the ground's forecast and the summit's, by height
+  const up = q ? 1 : hill ? Math.min(1, Math.max(0, (height - hill.ground) / Math.max(1, hill.high - hill.ground))) : 1;
+  const newSnow = d => deepOn(d, hill && up > 0 ? hill.id : null, i, up);
+  // when: from the summit's forecast or the ordinary ground's, whichever has a chance nearer to the one here
+  const upper = d => { if (q || !hill) return q?.id ?? null; const here = get(height, d).val; return Math.abs(topLayer(1, d, hill.id) - here) < Math.abs(chance(d, i) - here) ? hill.id : null; };
+  if (view >= 0) line(dayTime({ top: upper(view), i }), 'p', 'at');
   else if (view === -2) line(`${clock(fall3.from)} to ${clock(fall3.to)}`, 'p', 'at');
-  const fresh = view >= 0 && deepOn(view, upper ? upper.id : null, i);
+  const fresh = view >= 0 && newSnow(view);
   const where = `${q ? 'On top, ' : 'About '}${tall(q ? height : Math.round(height / 10) * 10)}${q ? '' : ' high'}`, extra = fresh ? `, ${fresh.replace(/^0\u00a0.*/, 'hardly any')} new` : '';
   const under = line(where + extra + (mild ? `, ${mild}` : ''), 'p', view === -1 ? 'at' : 'then');
 
+  // the week here: tap a day for its time
+  if (days.length) {
+    line(`New snow by day, ${units === 'us' ? 'inches' : 'cm'}`, 'p', 'wk');
+    const row = line('', 'div', 'week');
+    for (const d of days) {
+      const b = line('', 'button', '', row), odds = Math.round(get(height, d).val);
+      b.type = 'button'; b.setAttribute('aria-pressed', d === view);
+      line(dayName(d, 'short'), 'span', '', b); line(pct(odds), 'b', '', b); line(newSnow(d).replace(/\u00a0.*/, ''), 'small', '', b);
+      b.onclick = async () => { const mine = ++tapped; mapView(d); await Promise.race([airReady(d), new Promise(r => setTimeout(r, 4000))]); if (mine === tapped) { showSpot(spot, lat, lon, sq, q); document.querySelector('.spot .week [aria-pressed=true]')?.focus({ preventScroll: true }); } };
+    }
+  }
   // the hills around: from the lowest ground nearby to the highest top
   let lo = height, hi = height, best = q || null;
   if (q) lo = Math.min(q.ground, q.high); else {
@@ -843,7 +857,7 @@ function showSpot(spot, lat, lon, sq, q) {
   }
   hi = Math.max(hi, best?.high || 0);
   if (hi - lo >= 120) {
-    const us = units === 'us' ? .3048 : 1, step = [50, 100, 200, 250, 500, 1000, 2000, 5000].find(x => (hi - lo) / us / x <= (innerWidth < 821 ? 3.2 : 4.2)) * us;
+    const us = units === 'us' ? .3048 : 1, step = [50, 100, 200, 250, 500, 1000, 2000, 5000].find(x => (hi - lo) / us / x <= (innerWidth < 821 ? 2.2 : 3.2)) * us;
     const rows = []; for (let h = Math.ceil((lo + step * .15) / step) * step; h < hi - step * .3; h += step) rows.unshift(h);
     if (rows[rows.length - 1] > lo + step * .5) rows.push(lo);
     if (mild) under.textContent = where + extra;      // the table has the temperatures
@@ -853,15 +867,14 @@ function showSpot(spot, lat, lon, sq, q) {
     // the lowest height with snow on it
     let from = null; for (let h = lo; h <= hi; h += 10) if (get(h, -1).val >= logByte(LYING)) { from = h; break; }
     const whole = get(hi, -1).val >= logByte(LYING);
-    line(from === null ? (whole ? 'Snow lying only at the very top.' : bare && topDepth(hill.id) >= LYING ? 'No settled snow, but there may be patches.' : 'No snow lying at any height here.') : from <= lo + 20 ? 'Snow lying at every height here.' : `Snow lying from about ${tall(Math.round(from / 50) * 50)} up.`, 'p', 'from');
-    if (!q && best?.name) line(`Highest nearby: ${best.name}.`);
+    line(from === null ? (whole ? 'Snow lying only at the very top.' : bare && topDepth(hill.id) >= LYING ? 'No settled snow, maybe patches.' : 'No snow lying at any height here.') : from <= lo + 20 ? 'Snow lying at every height here.' : `Snow lying from about ${tall(Math.round(from / 50) * 50)} up.`, 'p', 'from');
     if (!q && !bare && lat > 1 && !main.cm && valueAt(lat, lon, height, -1, true).val >= logByte(LYING)) line(`The satellite saw no snow on this spot on ${dateOf(meta.satellite)}.`);
   } else {
     if (view !== -1) line(`Snow lying: ${lyingWord(height).toLowerCase()}`);
     if (view === -1 && fall3) line(second(height) === 'None' ? 'Not snowing now, by the forecast.' : `Snowing now: ${second(height)} in 3 hours.`);
   }
   line(`Estimated. ${far(dist(me.lat, me.lon, lat, lon))} from ${me.name}.`, 'p', 'small');
-  const b = line(q ? 'Use this summit' : 'Measure from here', 'button');
+  const b = line(q ? 'Use this summit' : 'Measure from here', 'button', 'use');
   b.type = 'button';
   b.onclick = () => { map.closePopup(); setPlace(q ? { lat, lon, name: q.name, top: q.id } : { lat, lon, name: name.replace(/^near /, '') }); };
   open();
@@ -1231,9 +1244,10 @@ const cap = t => t && t[0].toUpperCase() + t.slice(1);
 /* "Thursday before 6am", for a place with a summit's number or a square's */
 const dayTime = h => cap(onDay(view).replace('on ', '')) + hoursSaid(view, h.top, h.i).replace(', mostly', '').replace(', on and off all day', ', on and off');
 /* New snow on a day, in whole cm or inches: the middle forecast to the amount only 1 in 10 beats */
-function deepOn(d, own, home) {
+function deepOn(d, own, home, part = 1) {      // with both a summit and ground, part is how far up between them
   if (own === null && (home === null || !amounts)) return '';
-  const [lo, hi] = (own !== null ? [topLayer(2, d, own), topLayer(3, d, own)] : [amount(0, d, home), amount(1, d, home)]).map(v => uncm(v) / (units === 'us' ? 2.54 : 1));
+  const at = k => own === null ? uncm(amount(k, d, home)) : part >= 1 || !amounts ? uncm(topLayer(2 + k, d, own)) : uncm(topLayer(2 + k, d, own)) * part + uncm(amount(k, d, home)) * (1 - part);
+  const [lo, hi] = [at(0), at(1)].map(v => v / (units === 'us' ? 2.54 : 1));
   const a = Math.round(lo), b = Math.round(hi);
   return (hi < .1 ? '0' : hi < 1 ? '<1' : a === b ? b : `${a}–${b}`) + (units === 'us' ? '\u00a0in' : '\u00a0cm');
 }
@@ -1321,12 +1335,15 @@ $('days').onclick = e => {
   $('days').querySelector('[aria-pressed=true]').focus({ preventScroll: true });
 };
 // on the map the view stays where the visitor has moved it
-$('mapdays').onclick = e => {
-  const b = e.target.closest('button'); if (!b || +b.dataset.v === view) return;
+function mapView(v) {
   const was = $('mapwrap').getBoundingClientRect().top;
-  view = +b.dataset.v; dayPicked = view >= 0; picked = null; roadFailed = false; map.closePopup(); tiles.redraw(); render();
+  view = v; dayPicked = view >= 0; picked = null; roadFailed = false; map.closePopup(); tiles.redraw(); render();
   // on a phone the text above has changed length: keep the map still on the screen
   scrollBy({ top: $('mapwrap').getBoundingClientRect().top - was, behavior: 'instant' });
+}
+$('mapdays').onclick = e => {
+  const b = e.target.closest('button'); if (!b || +b.dataset.v === view) return;
+  mapView(+b.dataset.v);
   $('mapdays').querySelector('[aria-pressed=true]').focus({ preventScroll: true });
 };
 $('views').onclick = e => {
