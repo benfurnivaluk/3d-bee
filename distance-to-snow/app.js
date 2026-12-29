@@ -1203,7 +1203,9 @@ function render(refit) {
   };
   const rows = [];
   const wantLow = shown?.top != null, twin = !shown ? null : pool.find(c => (shown.rep || afar || (c.top == null) === wantLow) && c.km > 1);
-  if (twin) rows.push(row(`${view === -2 ? 'Falling' : view < 0 ? 'Lying' : 'Likely'}${afar ? inLand : shown.rep ? ', by the forecast' : wantLow ? ' on lower ground' : ' on a mountain'}${road ? ', by road' : ''}`, twin, say(twin), () => { picked = twin; render(true); }));
+  // beside an ordinary answer it is one more row of the list below, not a second headline
+  const inList = !!twin && !afar && !shown.rep;
+  if (twin && !inList) rows.push(row(`${view === -2 ? 'Falling' : view < 0 ? 'Lying' : 'Likely'}${afar ? inLand : ', by the forecast'}${road ? ', by road' : ''}`, twin, say(twin), () => { picked = twin; render(true); }));
   const allFalling = view === -2 ? nearReports() : [], seenFalling = allFalling.filter(r => !homeland || !landOf(r));
   const go = r => () => { const box = L.latLngBounds([[me.lat, me.lon], [r.lat, r.lon]]); map.fitBounds(box, { padding: [70, 112], maxZoom: 8, animate: false }); showReport(r); $('mapwrap').scrollIntoView({ block: 'nearest' }); };
   if (seenFalling.length && !shown?.rep) rows.unshift(row(`Reported by an airport${byRoad ? ', in a straight line' : ''}`, seenFalling[0], reportText(seenFalling[0]), go(seenFalling[0]), airportName(seenFalling[0])));
@@ -1224,6 +1226,7 @@ function render(refit) {
   const same = (a, b) => !!a && !!b && a.top === b.top && a.i === b.i;
   const byBest = sortBest && ratings && view !== -2, list = byBest ? bestList(pool) : shortList(pool);
   if (shown?.km && !shown.rep && !afar && (!byBest || picked) && ![...list, ...foreign].some(c => same(c, shown))) list.push(road || snowy().find(c => same(c, shown)) || shown);
+  if (inList && !list.some(c => same(c, twin))) list.push(twin);
   if (!byBest) list.sort((a, b) => a.km - b.km);
   $('nexthead').textContent = !list.length ? `${view === -2 ? 'No falling snow forecast right now' : view < 0 ? 'No lying snow found' : 'No snow likely'}${inLand}${view < 0 ? '' : ' ' + onDay(view)}` : `${byBest ? 'Top rated snow' : view === -2 ? 'Nearest falling snow' : best && !best.km ? 'More snow nearby' : view < 0 ? 'Nearest lying snow' : 'Nearest snow'}${inLand}${view < 0 ? '' : ' ' + onDay(view)}${road ? ', by road' : ''}`;
   $('nexthead').hidden = false;
@@ -1235,7 +1238,7 @@ function render(refit) {
     const unit = document.createElement('i'); unit.textContent = f.unit === 'miles' ? 'mi' : 'km'; n.append(unit);
     const name = q?.name || (near ? (near.km < 20 ? 'Near ' : 'Towards ') + near.town.name : 'Remote ground');
     t.textContent = abroad ? country(countryAt(c.lat, c.lon)) : name;
-    d.textContent = (abroad ? name + ': ' : '') + [q ? `${tall(q.high)} top` : abroad ? 'on the ground' : 'On the ground',
+    d.textContent = (abroad ? name + ': ' : '') + [inList && !abroad && same(c, twin) ? (wantLow ? 'Nearest on lower ground' : `Nearest mountain, ${tall(q.high)} top`) : q ? `${tall(q.high)} top` : abroad ? 'on the ground' : 'On the ground',
       view === -2 ? fallText(fallOf(c)) : view < 0 ? (q ? lyingText(c.top) : onlySeen[c.i] ? 'snow seen by satellite' : roughly(depth(c.i))) : `${pct(q ? topLayer(1, view, c.top) : chance(view, c.i))} chance`,
       seen === true ? 'seen by satellite' : view === -1 && q ? 'estimated' : ''].filter((x, k, a) => x && !(k === 2 && /satellite/.test(a[1]))).join(', ');
     const mark = scoreOf(c);
