@@ -64,7 +64,7 @@ These are for 27 December 2026. A day later the Western US was lower (75% for th
 
 ## Safety advice
 
-The page warns people to be ready for snow beside every answer, with a checklist for driving and walking under the nearest list. It is general advice, written into `index.html`.
+The site shows where snow is and must not read as an invitation to travel, so keep wording neutral. A warning sits beside every answer, with safety advice for driving and walking lower down. It is general advice, written into `index.html`.
 
 ## Data files
 

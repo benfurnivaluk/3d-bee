@@ -655,7 +655,7 @@ function render(refit) {
   if (roadFailed) notes.push('The road service can’t be reached from here, so this is the straight line.');
   if (byRoad && canDrive && !road) notes.push(roadState === undefined ? 'Working out the roads… Straight line for now.' : 'No road route to snow found, so this is the straight line.');
   if (road) {
-    notes.push(`Roughly ${drive(road.secs)} of driving in clear conditions${road.ferry ? ', including a ferry or car train' : ''}.`);
+    notes.push(`Roughly ${drive(road.secs)} by car in clear conditions${road.ferry ? ', including a ferry or car train' : ''}. Snow and closures can make it far longer, or impossible.`);
     if (road.top != null || road.walk > 10) notes.push(road.walk < 1 ? 'The road runs close to the top.' : `The road ends ${walked(road.walk)} short of the ${road.top != null ? 'top' : 'snow'}.`);
   }
   if (view === -2) notes.push(`Snowing now by the forecast for ${clock(fall3.from)} to ${clock(fall3.to)}.`);
@@ -700,7 +700,7 @@ function render(refit) {
   const byBest = sortBest && ratings && view !== -2, pool = roadState || snowy(), list = byBest ? bestList(pool) : shortList(pool), abroad = nearTown(me.lat, me.lon)?.town.cc;
   if (shown?.km && (!byBest || picked) && !list.some(c => same(c, shown))) list.push(road || snowy().find(c => same(c, shown)) || shown);
   if (!byBest) list.sort((a, b) => a.km - b.km);
-  $('nexthead').textContent = `${byBest ? 'Best snow' : view === -2 ? 'Nearest falling snow' : best && !best.km ? 'More snow nearby' : view < 0 ? 'Nearest lying snow' : 'Nearest snow'}${view < 0 ? '' : ' ' + onDay(view)}${road ? ', by road' : ''}`;
+  $('nexthead').textContent = `${byBest ? 'Top rated snow' : view === -2 ? 'Nearest falling snow' : best && !best.km ? 'More snow nearby' : view < 0 ? 'Nearest lying snow' : 'Nearest snow'}${view < 0 ? '' : ' ' + onDay(view)}${road ? ', by road' : ''}`;
   $('nexthead').hidden = !list.length;
   $('next').replaceChildren(...list.map(c => {
     const li = document.createElement('li'), b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'), d = document.createElement('small');
