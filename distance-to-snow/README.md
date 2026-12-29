@@ -2,7 +2,7 @@
 
 How far away is the nearest snow, mountains included? Pick a town or a peak, or use your location, and the site gives the distance and direction to snow on the ground now, or to likely snow on each of the next seven days. The map shows depth or chance for the whole world.
 
-It is a plain static site: no build step, API keys or server code. A visitor's location stays in their browser unless they choose "By road".
+It is a plain static site: no build step, API keys or server code. A visitor's location stays in their browser unless they open the Google Maps link.
 
 ## Run it
 
@@ -54,7 +54,9 @@ The four closest places that are properly apart (at least 15 km, or a tenth of t
 
 ### By road
 
-Tapping "By road" sends the visitor's place (rounded to about 1 km) and up to 45 snowy places to the public OSRM server at `routing.openstreetmap.de`, then asks for the shortest route. The page keeps to its published limit of one request a second and shows the required credits. That server is run by volunteers (FOSSGIS), forbids heavy use and makes no promises: for a busy or commercial site, run your own OSRM or use a paid service, and change `ROUTER` in `app.js`.
+The page links to Google Maps for the road route. It can also show driving distances itself: set `ROUTER` in `app.js` to an OSRM server and a "By road" switch appears. It sends the visitor's place (rounded to about 1 km) and up to 50 snowy places, so say so in the page's privacy text and give the credits the server asks for.
+
+This was first built on `https://routing.openstreetmap.de/routed-car`, and works with it. That server is run by volunteers (FOSSGIS). Its rules allow commercial use only as a minor part of a site, and about 10 requests a minute across all visitors, so don't use it for a busy or earning site.
 
 ### Check against the satellite
 
@@ -78,7 +80,7 @@ These are for 27 December 2026. A day later the Western US was lower (75% for th
 
 ## Snow in other countries
 
-The list under the nearest snow gives the closest place in each of the five nearest other countries. By road, it only includes countries the road server can reach. Borders are Natural Earth's, to about 10 km.
+The list under the nearest snow gives the closest place in each of the five nearest other countries. Borders are Natural Earth's, to about 10 km.
 
 ## Safety advice
 

@@ -255,7 +255,8 @@ function localTop(p) {
 
 /* ---------- by road ---------- */
 // Run by volunteers (FOSSGIS): one request a second at most, no heavy use. See the README before changing this.
-const ROUTER = 'https://routing.openstreetmap.de/routed-car';
+/* An OSRM server for driving distances on the page. Empty: no "By road" switch, and a link to Google Maps instead */
+const ROUTER = '';
 const MAX_WALK = 20;                     // km between the road and the snow before a place is ruled out
 const trips = new Map();                 // answers this visit, by place and view
 let picked = null, roadFailed = false, sortBest = false;     // a place chosen from the list; whether the last road lookup failed
@@ -741,7 +742,7 @@ function render(refit) {
   const road = roadState ? (picked?.end ? picked : roadState[0]) : null;
   if (road) fetchLine(road);
   if (!byRoad || !canDrive) stopAsking();
-  $('mode').hidden = !canDrive;
+  $('mode').hidden = !canDrive || !ROUTER;
   for (const b of $('mode').children) b.setAttribute('aria-pressed', (b.dataset.m === 'road') === byRoad);
 
   $('search').value = me.name;
@@ -772,7 +773,9 @@ function render(refit) {
   if (shown && view === -1 && shown.top != null && peaks[shown.top].sat === false) notes.push(`Estimated from this season’s weather: the satellite hadn’t picked it up on ${dateOf(meta.satellite)}.`);
   $('other').textContent = notes.join(' ');
   $('roadnote').hidden = !byRoad || !canDrive;
-  $('drive').hidden = !road && !roadFailed;
+  $('drive').hidden = !canDrive || (!!ROUTER && !road && !roadFailed);
+  $('straight').textContent = ROUTER ? '' : 'Straight-line distance.';
+  $('drivelink').textContent = ROUTER ? 'See the route in Google Maps' : 'See it by road in Google Maps';
   if (!$('drive').hidden) {
     const to = road ? [road.end[1], road.end[0]] : [hit.lat, hit.lon];
     $('drivelink').href = `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${me.lat.toFixed(2)},${me.lon.toFixed(2)}&destination=${to.map(v => v.toFixed(4)).join(',')}`;
