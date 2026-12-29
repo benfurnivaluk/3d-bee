@@ -485,6 +485,14 @@ const project = ([la, lo]) => {
   const s = Math.sin(Math.max(-85.05, Math.min(85.05, la)) * RAD);
   return [(lo + 180) / 360, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)];
 };
+/* An outline that crosses the date line (Russia, Fiji) jumps to the far side of the map. Follow it straight on instead,
+   and add a copy one world along, so that both edges of the map have their part. Antarctica goes round the pole: left alone */
+function whole(points) {
+  if (points.some(p => p[0] < -60) || !points.some((p, k) => k && Math.abs(p[1] - points[k - 1][1]) > 180)) return [points];
+  let turn = 0;
+  const on = points.map(([la, lo], k) => { if (k) { const d = lo - points[k - 1][1]; turn += d > 180 ? -360 : d < -180 ? 360 : 0; } return [la, lo + turn]; });
+  return [on, on.map(([la, lo]) => [la, lo + (on.some(p => p[1] > 180) ? -360 : 360)])];
+}
 function shape(points) {
   const xy = new Float64Array(points.length * 2), box = [9, 9, -9, -9];
   points.forEach((p, k) => {
@@ -1317,7 +1325,7 @@ async function start() {
       if (n >= 5) { onlySeen[i] = 1; snow[size() + i] = logByte(LYING); }
     }
     byHeight = peaks.filter(p => p.name).sort((a, b) => b.high - a.high);
-    land = outline.land.map(shape); borders = outline.borders.map(shape); squares = spread;
+    land = outline.land.flatMap(whole).map(shape); borders = outline.borders.map(shape); squares = spread;
     places = (await towns).split('\n').map(l => { const [name, cc, region, lat, lon] = l.split('\t'); return { name, cc, region, lat: +lat, lon: +lon }; });
   } catch (e) {
     console.error(e);

@@ -53,14 +53,25 @@ def shapes(folder):
             if isinstance(i, list): walk(i)
             else: uses[i if i >= 0 else ~i] = uses.get(i if i >= 0 else ~i, 0) + 1
     for g in t["objects"]["countries"]["geometries"]: walk(g.get("arcs", []))
+
+    def follow(a):
+        """Outlines that cross the date line go straight on, with copies a world apart, instead of jumping back."""
+        if a[:, 1].min() < -60 or not (np.abs(np.diff(a[:, 0])) > 180).any():
+            return [a]
+        d = np.diff(a[:, 0], prepend=a[0, 0])
+        a = a + np.stack([np.cumsum(np.where(d > 180, -360, np.where(d < -180, 360, 0))), np.zeros(len(a))], 1)
+        return [a + (t, 0) for t in (-360, 0, 360) if a[:, 0].min() + t < 180 and a[:, 0].max() + t > -180]
     edge = lambda a: np.all(np.abs(np.abs(a[:, 0]) - 180) < 1e-3)
     for i, n in uses.items():
-        if not edge(arcs[i]): yield (BORDER if n > 1 else COAST), LineString(arcs[i])
+        if not edge(arcs[i]): yield from (((BORDER if n > 1 else COAST), LineString(a)) for a in follow(arcs[i]))
     for g in t["objects"]["land"]["geometries"]:
         for poly in (g["arcs"] if g["type"] == "MultiPolygon" else [g["arcs"]]):
             rings = [x for x in map(ring, poly) if len(x) > 3]          # a few are only a dot
             if not rings: continue
-            yield from ((LAND, p) for p in parts(make_valid(Polygon(rings[0], rings[1:]))) if p.geom_type == "Polygon")
+            outer = follow(rings[0])
+            for a in outer:                                      # holes, such as the Caspian Sea, belong to each copy
+                shift = a[0, 0] - rings[0][0, 0]
+                yield from ((LAND, p) for p in parts(make_valid(Polygon(a, [h + (shift, 0) for h in rings[1:]]))) if p.geom_type == "Polygon")
     for f in json.loads((folder / "lakes.json").read_text())["features"]:
         yield from ((LAKE, p) for p in parts(make_valid(shape(f["geometry"]))) if p.geom_type == "Polygon")
     for f in json.loads((folder / "rivers.json").read_text())["features"]:
