@@ -22,6 +22,17 @@ for name, want in {"snow.bin": size * (2 + days), "amounts.bin": size * 2 * days
     if got != want:
         wrong.append(f"{name} has {got} values, not {want}")
 
+if meta.get("hourly"):
+    h, b = meta["hourly"], read("hourly.bin")
+    places, steps = h["squares"] + h["summits"], sum(n for _, _, n in h["days"])
+    if len(b) != places * (4 + 2 * steps) or len(h["days"]) != days or any(first + size * n != 24 for first, size, n in h["days"]):
+        wrong.append("the rain and snow by the hour is the wrong size")
+    else:
+        fall = (b[places * 4:].astype(float) / 20) ** 2
+        if not .005 < fall.mean() < 8:
+            wrong.append(f"the rain and snow by the hour averages {fall.mean():.3f}")
+        print("by the hour: " + ", ".join(f"{n} x {size} h" for _, size, n in h["days"]))
+
 age = (datetime.now(timezone.utc) - datetime.fromisoformat(meta["run"])).total_seconds() / 3600
 if not 0 <= age < 54:
     wrong.append(f"the forecast is {age:.0f} hours old")

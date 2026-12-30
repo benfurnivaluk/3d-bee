@@ -164,7 +164,8 @@ class Sharp:
         self.top = np.flatnonzero((self.who >= 2 * at.peaks) & ~self.low)
         self.summits = self.who[self.top] - 2 * at.peaks
         h = harmonie.Harmonie(pool, lat[self.who], lon[self.who], level[self.who], self.low)
-        self.single, self.run = h.single(now, sorted({*soon, *(run + timedelta(hours=k) for k in range(0, DAYS * 24 + 1, 6))}))
+        hours = [now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=k) for k in range(-18, 61)]
+        self.single, self.run = h.single(now, sorted({*soon, *hours, *(run + timedelta(hours=k) for k in range(0, DAYS * 24 + 1, 6))}))
         self.likely, self.newest = h.likely(now, [run + timedelta(hours=k) for k in range(6, DAYS * 24 + 1, 6)])
         self.last = max(self.likely)
 
@@ -252,6 +253,49 @@ def temperatures(pool, when, run, land, sharp=None):
         b = np.where(near, np.clip(np.rint(np.stack(grids)) + 100, 1, 255), 0).astype("u1")
         return gzip.compress(np.diff(b, axis=2, prepend=np.zeros((*b.shape[:2], 1), "u1")).astype("u1").tobytes(), 9, mtime=0)
     return {**{f"air/now{k}.bin": pack8(t) for k, t in enumerate(soon)}, **{f"air/day{k}.bin": pack8(d.min(0), d.max(0)) for k, d in enumerate(days)}}
+
+
+def by_hour(pool, run, cell, rise, sharp):
+    """Rain and snow through each day for the UK and Ireland, from single forecasts: by the hour while HARMONIE covers the whole day,
+    then ECMWF's steps of three hours, and of six on the last day. Returns what goes in meta.json, and the file: the squares' numbers,
+    the summits' numbers (4 bytes each), then rain (mm) and snow (cm) for each step and place, as 20 times the square root."""
+    where, drop = np.concatenate([sharp.cells, cell[sharp.summits]]), LAPSE * np.concatenate([np.zeros(len(sharp.cells)), rise[sharp.summits]])
+    hill = np.arange(len(where)) >= len(sharp.cells)
+    rows = np.concatenate([np.flatnonzero(sharp.low), sharp.top])
+
+    def split(wet, snow, warm):
+        """On a mountain the snow goes by the temperature up there."""
+        wet, snow = np.maximum(wet, 0), np.maximum(snow, 0)
+        snow = np.where(hill, np.maximum(snow, wet * snow_share(warm)), np.minimum(snow, wet))
+        return np.maximum(wet - snow, 0), snow * SNOW_RATIO / 10
+
+    def one(step):
+        b = base(run, step, "oper", "fc")
+        got = {r["param"]: field(b, r).ravel()[where] for r in index(b, {"sf", "tp", "2t"})}
+        none = np.zeros(len(where), "f4")
+        return got.get("tp", none) * 1000, got.get("sf", none) * 1000, got["2t"] - 273.15 - drop
+    steps = [*range(0, 145, 3), *range(150, DAYS * 24 + 1, 6)]
+    wide = dict(zip(steps, pool.map(one, steps)))
+    fine = {(t - run) // timedelta(hours=1): [x[rows] for x in v] for t, v in sharp.single.items()}
+    begin = (sharp.run - run) // timedelta(hours=1)
+
+    def step(a, b):
+        """Rain and snow between two hours of the forecast."""
+        if all(h in fine for h in range(a, b + 1)):
+            parts = [split(*(fine[h + 1][k] - fine[h][k] for k in (0, 1)), (fine[h][2] + fine[h + 1][2]) / 2) for h in range(a, b)]
+            return sum(p[0] for p in parts), sum(p[1] for p in parts)
+        return split(*(wide[b][k] - wide[a][k] for k in (0, 1)), (wide[a][2] + wide[b][2]) / 2)
+
+    days, out = [], []
+    for d in range(DAYS):
+        first, last = max(d * 24, begin), d * 24 + 24
+        size = 1 if first < last and all(h in fine for h in range(first, last + 1)) else 3 if last <= 144 else 6
+        first = first if size == 1 else d * 24
+        out += [step(a, a + size) for a in range(first, last, size)]
+        days.append([first - d * 24, size, (last - first) // size])
+    small = lambda k: np.clip(np.rint(20 * np.sqrt(np.stack([o[k] for o in out]))), 0, 255).astype("u1").tobytes()
+    return ({"squares": len(sharp.cells), "summits": len(sharp.summits), "days": days},
+            sharp.cells.astype("<u4").tobytes() + sharp.summits.astype("<u4").tobytes() + small(0) + small(1))
 
 
 def judge(water, recent):
@@ -466,6 +510,12 @@ def main():
             print(f"::warning::No HARMONIE forecast for the UK and Ireland today: {type(e).__name__} {e}", flush=True)
         soon = falling(pool, when, cell, rise, land, sharp)
         air = temperatures(pool, when, run, land, sharp)
+        hourly = None
+        if sharp:
+            try:
+                hourly = by_hour(pool, run, cell, rise, sharp)
+            except Exception as e:                                   # an extra: the rest carries on without it
+                print(f"::warning::No rain and snow by the hour today: {type(e).__name__} {e}", flush=True)
         first, extra = [height, spread(log8(depth), land)], {"mid": [], "high": []}
         days = []
         before, members, daily = None, None, []
@@ -524,7 +574,7 @@ def main():
 
     meta = {"run": run.isoformat(), "ground": when.isoformat(), "satellite": seen_day.isoformat(), "peaks": len(cell), "falling": len(SOON), "built": now.isoformat(timespec="seconds"),
             "days": [(run + timedelta(d)).strftime("%Y-%m-%d") for d in range(DAYS)],
-            "members": len(members), "harmonie": sharp and {"run": sharp.newest.isoformat(), "until": sharp.last.isoformat()}, "rows": ROWS, "cols": NX, "step": 0.25, "north": 90, "west": -180}
+            "members": len(members), "harmonie": sharp and {"run": sharp.newest.isoformat(), "until": sharp.last.isoformat()}, "hourly": hourly and hourly[0], "rows": ROWS, "cols": NX, "step": 0.25, "north": 90, "west": -180}
     (OUT / "air").mkdir(parents=True, exist_ok=True)
     (OUT / "lying").mkdir(exist_ok=True)
     (OUT / "falling").mkdir(exist_ok=True)
@@ -536,6 +586,7 @@ def main():
              **{f"falling/now{k}.bin": gzip.compress(s.tobytes(), 9, mtime=0) for k, s in enumerate(soon.reshape(len(SOON), -1))},
              "hours.bin": gzip.compress(ground_hours.tobytes() + hours[:, 2 * at.peaks:3 * at.peaks].tobytes(), 9, mtime=0),
              **air, **{f"lying/day{k}.bin": lying_file(d) for k, d in enumerate(lying_ahead)},
+             **({"hourly.bin": gzip.compress(hourly[1], 9, mtime=0)} if hourly else {}),
              "seen.bin": gzip.compress(np.packbits(seen).tobytes(), 9, mtime=0),
              "meta.json": json.dumps(meta, indent=1).encode()}
     for name, body in blobs.items():

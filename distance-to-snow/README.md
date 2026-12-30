@@ -107,6 +107,7 @@ Gzipped bytes, one layer after another. Depths and amounts are stored as `20 × 
 - `ratings.bin`: one value per summit, each at three heights (foot, halfway, top). Depth, new snow in three days, mean temperature (°C + 100) and rating now, then rating for each day. A rating byte is score × 16 + kind of snow (`KINDS` in `app.js`).
 - `ground.bin`: grids like `snow.bin` for ordinary ground. New snow in three days, mean temperature (°C + 100), rating now, then rating for each day.
 - `falling/nowN.bin`: one for each three hours after the `ground` time in `meta.json`: a grid like `snow.bin`'s, then one value per summit. Snowfall in fiftieths of a cm.
+- `hourly.bin`: rain and snow through each day in the UK and Ireland, from single forecasts. The layout is at `by_hour` in `tools/update_snow.py`; `hourly` in `meta.json` has the first hour, step length and number of steps of each day.
 - `seen.bin`: satellite snow, one bit per 0.05° square, 90°N to the equator.
 - `air/nowN.bin`: air temperature at the end of each three hours after the `ground` time, a grid like `snow.bin`'s. `air/dayN.bin`: the low, then the high, of each day. Whole °C + 100, 0 = open sea, each value less the one to its west. Only the file in use is fetched.
 - `detail/ROW_COL.bin`: the close-up map, one file for each 10° square with land (row 0 is 90 to 80°N, column 0 is 180 to 170°W; `detail.txt` says which exist). Heights every 2 km, coasts, borders, lakes, rivers and villages. The format is at the top of `tools/build_detail.py`. Used from zoom 6.

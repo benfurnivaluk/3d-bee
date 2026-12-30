@@ -25,7 +25,7 @@
 <link rel="apple-touch-icon" href="touch.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Distance to snow","url":"https://snowbyme.neonpyro.co.uk/"}</script>
 <link rel="preload" href="vendor/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=22">
 <script>/* the files the first answer needs, asked for now; app.js picks them up */
 var early = {};
 for (const n of ['meta.json', 'snow.bin', 'tops.bin', 'summits.bin', 'towns.bin', 'seen.bin', 'countries.bin', 'detail.txt']) (early[n] = fetch('data/' + n, { cache: 'no-cache' })).catch(() => {});</script>
@@ -76,6 +76,14 @@ for (const n of ['meta.json', 'snow.bin', 'tops.bin', 'summits.bin', 'towns.bin'
       <p id="drive" hidden><span id="straight"></span> <a id="drivelink" target="_blank" rel="noopener noreferrer">See the route in Google Maps</a></p>
       <p id="roadnote" hidden>Your place, to about 1 km, goes to <a href="https://routing.openstreetmap.de/about.html">FOSSGIS routing</a>. Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, routed by <a href="https://project-osrm.org/">OSRM</a>. <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a></p>
     </div>
+
+    <figure id="hourly" hidden>
+      <figcaption><b id="hourhead"></b><span><i class="rain"></i>Rain, <span class="rainunit"></span></span><span><i class="snow"></i>Snow, <span class="snowunit"></span></span></figcaption>
+      <p id="hourread" aria-live="polite"></p>
+      <div id="hourplot" tabindex="0" role="group" aria-label="Rain and snow through the day: use the arrow keys"></div>
+      <div id="hourticks" aria-hidden="true"></div>
+      <p id="hournote">From one detailed forecast, so times and amounts can differ.</p>
+    </figure>
 
     <p id="warn"><strong>Snow can be dangerous.</strong> This isn’t travel advice. <a href="#ready">Snow safety</a></p>
 
@@ -180,6 +188,6 @@ for (const n of ['meta.json', 'snow.bin', 'tops.bin', 'summits.bin', 'towns.bin'
   </section>
 </main>
 <script src="vendor/leaflet.js"></script>
-<script src="app.js?v=21"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>

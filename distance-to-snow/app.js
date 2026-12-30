@@ -150,6 +150,68 @@ async function getFall() {
   if (f.length !== squares + at.peaks) throw new Error('wrong size');
   return { step: k, ground: f.subarray(0, squares), tops: f.subarray(squares), from, to: new Date(+from + 108e5) };
 }
+/* ---------- rain and snow through the day, in the UK and Ireland ----------
+   hourly.bin: the squares' numbers and the summits' numbers, then rain (mm) and snow (cm) for each step and place, as 20 times the square root */
+let steps = null;
+async function getHourly() {
+  const h = meta.hourly;
+  if (!h) return;
+  const raw = await load('hourly.bin'), n = h.squares + h.summits, many = h.days.reduce((s, d) => s + d[2], 0);
+  if (raw.length !== n * (4 + 2 * many)) throw new Error('wrong size');
+  const ids = new DataView(raw.buffer, raw.byteOffset), at = new Map();
+  for (let k = 0; k < n; k++) at.set((k < h.squares ? 'c' : 'p') + ids.getUint32(4 * k, true), k);
+  const amount = (kind, step, k) => (raw[4 * n + (kind * many + step) * n + k] / 20) ** 2;
+  steps = (d, own, home) => {
+    const k = at.get(own !== null ? 'p' + own : 'c' + home), [first, size, count] = h.days[d], skip = h.days.slice(0, d).reduce((s, x) => s + x[2], 0);
+    if (k === undefined) return null;
+    const start = Date.parse(meta.days[d] + 'T00:00Z');
+    return { size, list: Array.from({ length: count }, (_, j) => ({ slot: first / size + j, from: new Date(start + (first + j * size) * 36e5), to: new Date(start + (first + (j + 1) * size) * 36e5), rain: amount(0, skip + j, k), snow: amount(1, skip + j, k) })) };
+  };
+}
+const hourWord = t => { const o = oclock(t), s = o.n + o.half; return s === '12am' ? 'midnight' : s === '12pm' ? 'noon' : s; };
+function wetText(rain, snow) {
+  const us = units === 'us', say = (v, unit, small) => `${v < small ? 'under ' + small : v >= 10 ? Math.round(v) : +v.toFixed(small < .1 ? 2 : 1)}\u00a0${unit}`;
+  const r = rain >= .1 && say(us ? rain / 25.4 : rain, us ? 'in' : 'mm', us ? .01 : .1) + ' of rain', s = snow >= .1 && say(us ? snow / 2.54 : snow, us ? 'in' : 'cm', .1) + ' of snow';
+  return [r, s].filter(Boolean).join(' and ') || 'dry';
+}
+let slots = [], slot = -1;
+function drawHourly(own, home) {
+  const day = view >= 0 && steps ? steps(view, own, home) : null;
+  $('hourly').hidden = !day;
+  if (!day) return;
+  slots = day.list; slot = -1;
+  const us = units === 'us', most = Math.max(...slots.map(s => s.rain + s.snow)), top = [2, 4, 6, 10, 15, 20, 30, 50, 100, 200].find(v => v >= most) || most;
+  const wet = wetText(slots.reduce((s, x) => s + x.rain, 0), slots.reduce((s, x) => s + x.snow, 0)) !== 'dry';
+  $('hourhead').textContent = `${dayName(view, 'long')} ${day.size === 1 ? 'by the hour' : `in ${day.size}-hour steps`}`;
+  document.querySelector('.rainunit').textContent = us ? 'in' : 'mm'; document.querySelector('.snowunit').textContent = us ? 'in' : 'cm';
+  for (const id of ['hourplot', 'hourticks', 'hournote']) $(id).hidden = !wet;
+  $('hourly').classList.toggle('dry', !wet);
+  // 1 mm of rain is 1 cm of snow when it falls as snow, so both can stand on one scale. Not so in inches: no number then
+  $('hourplot').style.setProperty('--n', 24 / day.size); $('hourplot').dataset.top = us ? '' : top;
+  $('hourplot').innerHTML = slots.map((s, k) => `<div data-k="${k}" style="grid-column:${s.slot + 1}"${s.to <= new Date() ? ' class="past"' : ''}>${[['snow', s.snow], ['rain', s.rain]].map(([kind, v]) => v < .05 ? '' : `<i class="${kind}" style="height:${(v / top * 100).toFixed(1)}%"></i>`).join('')}</div>`).join('');
+  const from = Date.parse(meta.days[view] + 'T00:00Z');
+  $('hourticks').innerHTML = [0, 6, 12, 18, 24].map(h => `<span style="left:${h / .24}%">${hourWord(new Date(from + h * 36e5))}</span>`).join('');
+  readHour(-1);
+}
+/* What falls in one step, or in the whole day */
+function readHour(k) {
+  slot = k;
+  for (const el of $('hourplot').children) el.classList.toggle('on', +el.dataset.k === k);
+  const s = slots[k], sum = kind => slots.reduce((t, x) => t + x[kind], 0), late = slots[0].from.getTime() > Date.parse(meta.days[view] + 'T00:00Z');
+  const all = wetText(sum('rain'), sum('snow'));
+  $('hourread').textContent = s ? `${cap(hourWord(s.from))} to ${hourWord(s.to)}: ${wetText(s.rain, s.snow)}` : all === 'dry' ? 'No rain or snow forecast' : `${late ? `From ${hourWord(slots[0].from)}` : 'All day'}: ${all}`;
+}
+{
+  const plot = $('hourplot'), pickAt = e => { const r = plot.getBoundingClientRect(), n = +plot.style.getPropertyValue('--n'), at = Math.floor((e.clientX - r.left) / r.width * n); readHour(slots.findIndex(s => s.slot === at)); };
+  plot.onpointermove = plot.onpointerdown = pickAt;
+  plot.onpointerleave = e => { if (e.pointerType === 'mouse') readHour(-1); };
+  plot.onblur = () => readHour(-1);
+  plot.onkeydown = e => {
+    if (e.key === 'Escape') return readHour(-1);
+    const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!by) return;
+    e.preventDefault(); readHour(slot < 0 ? (by > 0 ? 0 : slots.length - 1) : Math.max(0, Math.min(slots.length - 1, slot + by)));
+  };
+}
 /* ---------- snow reported by airports ---------- */
 /* A person or a sensor at the airport says snow is falling. Only where the host runs _worker.js */
 const STALE = 90;                                  // minutes before a report is too old to call "now"
@@ -1273,6 +1335,7 @@ function render(refit) {
   $('dayhead').textContent = view < 0 ? '' : `Chance of snow ${here}, and how much in ${units === 'us' ? 'inches' : 'cm'}`;
   const todayHere = view < 0 ? 0 : hereChance(view);
   $('daynote').textContent = view < 0 || !(todayHere >= 10) ? '' : `${dayName(view, 'long')}: ${pct(todayHere)} chance ${here}, ${deepOn(view, own, home)}${hoursSaid(view, own, home)}.`;
+  drawHourly(own, home);
   // surer days are set heavier
   const deep = d => deepOn(d, own, home).replace('<', '&lt;').replace(/\u00a0.*/, '');
   const tab = (v, name, value, p) => `<button type="button" data-v="${v}" aria-pressed="${v === view}">${name}<b style="font-weight:${250 + Math.round(p * 6.5)}; font-stretch:78%">${value}</b><small>${deep(v)}</small></button>`;
@@ -1375,7 +1438,7 @@ function showList() {
   found = [];
   if (q.length > 1) {
     const match = (list, max) => { const out = []; for (const p of list) if ((p.key ??= fold(p.name)).startsWith(q)) { out.push(p); if (out.length === max) break; } return out; };
-    const towns = match(places, 6), hills = match(byHeight, 200)
+    const towns = match(places, 300).sort((a, b) => (b.key === q) - (a.key === q)).slice(0, 6), hills = match(byHeight, 200)
       // of several with the same name, the one nearest the current place comes first
       .sort((a, b) => (b.key === q) - (a.key === q) || (a.key === q && me ? dist(me.lat, me.lon, a.lat, a.lon) - dist(me.lat, me.lon, b.lat, b.lon) : b.high - a.high)).slice(0, 6);
     found = [...towns.slice(0, Math.max(4, 6 - hills.length)), ...hills].slice(0, 6);
@@ -1631,6 +1694,7 @@ async function start() {
   // live reports: asked for again every five minutes while the page is being looked at
   getReports().then(none => { if (!none) setInterval(() => { if (!document.hidden) getReports(); }, 3e5); });
   load('hours.bin').then(h => { if (h.length === (size() + peaks.length) * meta.days.length) { hours = h; render(); } }).catch(e => console.warn('hours:', e));
+  getHourly().then(render).catch(e => console.warn('by the hour:', e));
   const extra = await load('amounts.bin').catch(() => null);
   if (extra && extra.length === size() * 2 * meta.days.length) { amounts = extra; render(); }
 }
